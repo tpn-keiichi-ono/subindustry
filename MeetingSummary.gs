@@ -7684,7 +7684,7 @@ function mtgPlanSlide_(p, now, name, options) {
 
 /**
  * 統合版の計画に対する積み上げの2ページ目（同じセクション）「サブインダストリー別」：サブインダストリーごとに、今年度の期待値の積み上げ（確度別の横棒。
- * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・計画との差（A＋B。確度 A＋B の期待値 − 計画。2026/12/03）・
+ * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・達成率（A＋B）・計画との差（A＋B。確度 A＋B の期待値で比べる。2026/12/03）・
  * 確度A・B の割合・時期未定（積み上げに含まない）。シートの順（DIFF_RULES。2026/12/03 まで達成率の高い順）で、いちばん下に合計。作れないシート（期待値・月（受注月）の列が無い）は下に「データなし」と理由
  */
 function mtgPlanBySubSlide_(summaries, now) {
@@ -7695,6 +7695,7 @@ function mtgPlanBySubSlide_(summaries, now) {
   const title = MTG_TITLES.plan + '（サブインダストリー別）';
   const rate = p => (p.plan > 0 ? Math.round(p.total / p.plan * 100) : null);
   const sure = p => (p.byRank.A || 0) + (p.byRank.B || 0);
+  const sureRate = p => (p.plan > 0 ? Math.round(sure(p) / p.plan * 100) : null);   // 達成率（A＋B）：確度 A＋B の期待値 ÷ 計画
   const pct = (v, total) => (total > 0 ? Math.round(v / total * 100) + '%' : '—');
   const ok = summaries.filter(s => !s.plan.gap).map(s => ({name: s.name, p: s.plan}));
   const lacking = summaries.filter(s => s.plan.gap);
@@ -7703,10 +7704,11 @@ function mtgPlanBySubSlide_(summaries, now) {
   const last = mtgMonthOf_(merged.start + 11);
   const period = String(first.y).slice(2) + '/' + first.m + '〜' + String(last.y).slice(2) + '/' + last.m;
   const reached = ok.filter(x => x.p.total >= x.p.plan && x.p.plan > 0);
+  const reachedSure = ok.filter(x => sure(x.p) >= x.p.plan && x.p.plan > 0);
   // 最も達成率の低いサブインダストリー（同じ率なら後ろのもの。並びはシートの順なので探す）
   const low = ok.reduce((m, item) => (!m || (rate(item.p) || 0) <= (rate(m.p) || 0) ? item : m), null);
   const lead = ok.length
-    ? 'シートの順。計画に届いているのは ' + ok.length + 'のうち ' + reached.length + '。' +
+    ? 'シートの順。計画に届いているのは ' + ok.length + 'のうち ' + reached.length + '（A＋Bでは ' + reachedSure.length + '）。' +
       (low && rate(low.p) != null ? '最も低いのは ' + low.name + '（' + rate(low.p) + '%）。' : '') + '\n時期未定：' + mtgPlanMonthName_() + 'が空・読めない案件の期待値（積み上げに含まない）。'
     : '計画に対する積み上げは' + o.gapText + '（どのシートにも期待値・' + mtgPlanMonthName_() + 'の列が無い）。';
   const x = S.x;
@@ -7731,10 +7733,10 @@ function mtgPlanBySubSlide_(summaries, now) {
     el.push(mtgEmptyBox_(x, y + 26, 360, 64, 'gap', lacking.map(s => s.name + '：' + s.plan.gap).join('\n')));
     return {title, lead, elements: el};
   }
-  // 列：名前・横棒・積み上げ・達成率・計画との差・計画との差（A＋B）・確度A・B・時期未定
+  // 列：名前・横棒・積み上げ・達成率・計画との差・達成率（A＋B）・計画との差（A＋B）・確度A・B・時期未定
   const nameW = 112;
-  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: '計画との差（A＋B）', w: 80}, {label: '確度A・B', w: 50},
-    {label: '時期未定', w: 54}];
+  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: '達成率（A＋B）', w: 66},
+    {label: '計画との差（A＋B）', w: 80}, {label: '確度A・B', w: 50}, {label: '時期未定', w: 54}];
   const colsW = cols.reduce((sum, col) => sum + col.w, 0);
   const barX = x + nameW + 6;
   const barW = w - nameW - 6 - colsW - 10;
@@ -7773,12 +7775,14 @@ function mtgPlanBySubSlide_(summaries, now) {
     const diff = p.total - p.plan;
     const sureDiff = sure(p) - p.plan;
     const undated = p.undated || {count: 0, value: 0};
-    const values = [mtgAmount_(Math.round(p.total)), r == null ? '—' : r + '%', mtgSigned_(Math.round(diff)), mtgSigned_(Math.round(sureDiff)),
-      pct(sure(p), p.total), undated.count ? mtgAmount_(Math.round(undated.value)) + '（' + undated.count + '件）' : '—'];
+    const rs = sureRate(p);
+    const values = [mtgAmount_(Math.round(p.total)), r == null ? '—' : r + '%', mtgSigned_(Math.round(diff)), rs == null ? '—' : rs + '%',
+      mtgSigned_(Math.round(sureDiff)), pct(sure(p), p.total), undated.count ? mtgAmount_(Math.round(undated.value)) + '（' + undated.count + '件）' : '—'];
     values.forEach((text, k) => {
-      const short = (k === 2 && diff < 0) || (k === 3 && sureDiff < 0);
-      el.push(mtgBox_(cols[k].x - S.padX / 2, ry, cols[k].w + S.padX, rowH, text, {size: k === 5 ? 7.5 : 8.5, bold: k <= 3,
-        color: short ? c.dark : k === 1 && r != null && r >= 100 ? c.greenDark : c.ink, align: 'END', role: 'plan-sub-value'}));
+      const short = (k === 2 && diff < 0) || (k === 4 && sureDiff < 0);
+      const reachedRate = (k === 1 && r != null && r >= 100) || (k === 3 && rs != null && rs >= 100);
+      el.push(mtgBox_(cols[k].x - S.padX / 2, ry, cols[k].w + S.padX, rowH, text, {size: k === 6 ? 7.5 : 8.5, bold: k <= 4,
+        color: short ? c.dark : reachedRate ? c.greenDark : c.ink, align: 'END', role: 'plan-sub-value'}));
     });
   });
   if (lacking.length) {

@@ -3189,7 +3189,7 @@ test('計画に対する積み上げ：今年度の売上開始月ごとの期�
   assert.deepStrictEqual([merged.undated, merged.after.values], [{count: 1, value: 6, values: {C: 6}, counts: {C: 1}}, {C: 9}]);
   assert.strictEqual(plain(g.mtgPlanSlide_(merged, now, '全サブインダストリー')).title, '計画に対する積み上げ（全サブインダストリー）');
 
-  // 統合版の2ページ目：サブインダストリー別（シートの順。棒は確度別、計画は点線。右に積み上げ・達成率・計画との差・計画との差（A＋B）・確度A・B・時期未定。いちばん下に合計）
+  // 統合版の2ページ目：サブインダストリー別（シートの順。棒は確度別、計画は点線。右に積み上げ・達成率・計画との差・達成率（A＋B）・計画との差（A＋B）・確度A・B・時期未定。いちばん下に合計）
   const subs = [
     {name: '低い', plan: plain(g.mtgPlanOf_(deals, '低い', now, {weighted: true, startMonth: true}))},
     {name: '高い', plan: plain(g.mtgPlanOf_([deal('A-受注済み(100%)', 'won', 300, '2026/12'), deal('B-クロージング中(70%)', 'active', 140, '2027/01')],
@@ -3198,11 +3198,11 @@ test('計画に対する積み上げ：今年度の売上開始月ごとの期�
   ];
   const bySub = plain(g.mtgPlanBySubSlide_(subs, now));
   assert.strictEqual(bySub.title, '計画に対する積み上げ（サブインダストリー別）');
-  assert.strictEqual(bySub.lead, 'シートの順。計画に届いているのは 2のうち 1。最も低いのは 低い（20%）。\n' +
+  assert.strictEqual(bySub.lead, 'シートの順。計画に届いているのは 2のうち 1（A＋Bでは 1）。最も低いのは 低い（20%）。\n' +
     '時期未定：売上開始月が空・読めない案件の期待値（積み上げに含まない）。');
   assert.deepStrictEqual(roleOf(bySub, 'plan-sub-name').map(el => el.text), ['低い', '高い', '合計'], 'シートの順（達成率の順に並べ替えない）');
   const values = roleOf(bySub, 'plan-sub-value').map(el => el.text);
-  assert.deepStrictEqual(values, ['78', '20%', '▲322', '▲345', '71%', '6（1件）', '440', '110%', '+40', '+40', '100%', '—', '518', '65%', '▲282', '▲305', '96%', '6（1件）']);
+  assert.deepStrictEqual(values, ['78', '20%', '▲322', '14%', '▲345', '71%', '6（1件）', '440', '110%', '+40', '110%', '+40', '100%', '—', '518', '65%', '▲282', '62%', '▲305', '96%', '6（1件）']);
   assert.strictEqual(roleOf(bySub, 'plan-sub-plan').length, 2, '計画の点線は合計の行には引かない');
   assert.ok(roleOf(bySub, 'plan-sub-plan').every(el => el.type === 'line' && el.dash));
   const bars = roleOf(bySub, 'plan-sub-bar');
