@@ -376,9 +376,9 @@ test('その会議日の時点で作る：過去の会議日の資料を、そ�
   const copiesNow = gas.driveCopies.length;
   assert.ok(copiesNow > copies, '今のシートで本番を作り直すと、時点コピーを作り直す（今までどおり）');
   const afterNow = meetingsOf();
-  // その会議日の時点で作る：10/23 の時点コピー（今のシートで作り直したときのもの）の値
-  sheet.getRange('AJ3').setValue(true);    // 今のシートでは A社にまたチェック（その時点のコピーには無い）
-  sheet.getRange('AJ5').setValue(false);   // C社のチェックを外す
+  // その会議日の時点で作る：10/23 のいちばん古い「資料作成時」の時点コピー（最初に作ったとき。A社・C社にチェック）の値。
+  // 今のシートで作り直したときに会議日の記録は新しいコピーに変わったが、それは使わない
+  sheet.getRange('AJ5').setValue(false);   // 今のシートでは C社のチェックも外す
   gas.runAsOf = true;
   gas.promptAnswers = ['1', '10/23'];
   g.createBusinessMtgReportSummaries();
@@ -386,8 +386,9 @@ test('その会議日の時点で作る：過去の会議日の資料を、そ�
   assert.ok(confirm, '確かめの文に、その会議日の時点で作ると書く');
   assert.ok(!/作り直すと、次の会議の起点が今になります/.test(confirm), '会議日の記録を変えないので、起点が変わる注意は出さない');
   const asOfTitles = titlesOf(gas.decks[gas.decks.length - 1]);
-  assert.strictEqual(asOfTitles.length, 1, 'その時点の報告フラグ（C社だけ）');
-  assert.ok(gas.decks[gas.decks.length - 1].requests.some(r => r.insertText && /販促最適化/.test(r.insertText.text)), 'C社の報告案件のページ');
+  assert.strictEqual(asOfTitles.length, 2, '最初に資料を作ったときの報告フラグ（A社・C社）');
+  assert.ok(gas.decks[gas.decks.length - 1].requests.some(r => r.insertText && /店舗DX基盤の刷新/.test(r.insertText.text)), 'A社の報告案件のページ');
+  assert.match(confirm, /時点コピー「時点コピー_[^」]+」の値/, 'どの時点コピーを使うかを書く');
   assert.deepStrictEqual(meetingsOf(), afterNow, '会議日の記録は変えない（次の会議の起点はそのまま）');
   assert.strictEqual(gas.driveCopies.length, copiesNow, '時点コピーを作らない');
   assert.ok(recorded.length === afterNow.length);

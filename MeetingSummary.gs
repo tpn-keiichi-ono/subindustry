@@ -889,38 +889,59 @@ function mtgChosenText_(prev) {
 }
 
 /**
- * その会議日の時点で作る（画面の「その会議日の時点で作る」）：シート（names）ごとの、その会議日（meeting）の本番の資料を作ったときの時点コピー。
- * {byName: {シート名: {copyId, at: 資料を作った時刻}}, at: いちばん新しい時刻}。会議日の記録（時点コピー）が無いシート・開けないコピーがあれば止める
+ * その会議日の時点で作る（画面の「その会議日の時点で作る」）：その会議日（meeting）の本番の資料を作ったときの時点コピー。
+ * 時点コピーの保存先のフォルダにある、その会議日の「資料作成時」のコピーのうち、いちばん古いもの（最初に資料を作ったとき。あとで今のシートの値で
+ * 作り直すと、会議日の記録は作り直したときのコピーに変わるため。2026/12/03）。フォルダに無ければ、シートごとの会議日の記録の時点コピー。
+ * {byName: {シート名: {copyId, at}}, at, title, late: 会議日より後に作ったコピーか}。コピーが無い・開けない・シートが無いときは止める
  */
 function mtgAsOfOf_(meeting, names) {
   const props = PropertiesService.getDocumentProperties();
+  const tz = Session.getScriptTimeZone();
   const byName = {};
-  const missing = [];
-  names.forEach(name => {
-    const m = mtgMeetings_(props, name).find(x => !x.baseline && x.date === meeting && x.copy && x.copy.id);
-    if (m) byName[name] = {copyId: m.copy.id, at: m.cutoff};
-    else missing.push(name);
-  });
-  if (missing.length) {
-    throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の本番の資料を作ったときの' + MTG_OPTIONS.copyName + 'の記録が無いシートがあります（「' + missing.join('」「') +
-      '」）。その会議日の時点では作れません（「今のシートで作る」で作るか、シートを外してください）。');
+  const original = mtgListCopies_().filter(c => c.kind === 'meeting' && c.meeting === meeting).sort((a, b) => a.at - b.at)[0];
+  if (original) {
+    names.forEach(name => { byName[name] = {copyId: original.id, at: original.at}; });
+  } else {
+    const missing = [];
+    names.forEach(name => {
+      const m = mtgMeetings_(props, name).find(x => !x.baseline && x.date === meeting && x.copy && x.copy.id);
+      if (m) byName[name] = {copyId: m.copy.id, at: m.cutoff};
+      else missing.push(name);
+    });
+    if (missing.length) {
+      throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の本番の資料を作ったときの' + MTG_OPTIONS.copyName + 'の記録が無いシートがあります（「' + missing.join('」「') +
+        '」）。その会議日の時点では作れません（「今のシートで作る」で作るか、シートを外してください）。');
+    }
   }
   const ids = names.map(name => byName[name].copyId).filter((id, i, list) => list.indexOf(id) === i);
+  let title = '';
   ids.forEach(id => {
+    let book;
     try {
-      SpreadsheetApp.openById(id);
+      book = SpreadsheetApp.openById(id);
     } catch (_) {
       throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の' + MTG_OPTIONS.copyName + 'を開けません（ファイルを消した・権限が無いなど）。その会議日の時点では作れません。');
     }
+    title = title || book.getName();
+    const lacking = names.filter(name => byName[name].copyId === id && !book.getSheetByName(name));
+    if (lacking.length) {
+      throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の' + MTG_OPTIONS.copyName + '（' + book.getName() + '）に「' + lacking.join('」「') + '」シートがありません。' +
+        'その会議日の時点では作れません（シートを外してください）。');
+    }
   });
-  return {byName, at: Math.max.apply(null, names.map(name => byName[name].at))};
+  const at = Math.max.apply(null, names.map(name => byName[name].at));
+  const late = Utilities.formatDate(new Date(at), tz, 'yyyy/MM/dd') > meeting;
+  return {byName, at, title, late};
 }
 
 /** その会議日の時点で作るときの確かめの文 */
 function mtgAsOfText_(asOf) {
   const at = Utilities.formatDate(new Date(asOf.at), Session.getScriptTimeZone(), 'M/d HH:mm');
   return 'その会議日の時点で作ります：案件・数字・報告フラグは、その会議日の資料を作ったとき（' + at + '）の' + MTG_OPTIONS.copyName +
-    'の値、前回からの変化はその時刻までの変更の記録から出します。時点コピーと会議日の記録は変えません（次の会議の起点はそのまま）。';
+    (asOf.title ? '「' + asOf.title + '」' : '') + 'の値、前回からの変化はその時刻までの変更の記録から出します。' +
+    '時点コピーと会議日の記録は変えません（次の会議の起点はそのまま）。' +
+    (asOf.late ? '\n※ この' + MTG_OPTIONS.copyName + 'は会議日より後に作ったものです（その会議日の資料を、会議のあとに今のシートの値で作り直したときなど）。' +
+      '会議日の時点の値とは違うことがあります。' : '');
 }
 
 /** 作る前の確かめの文（会議日（曜日）・シートごとの対象期間・同じ会議日の資料を作成済みか・ダミーの記録）。本番なら記録の注意も。point は選んだ比べる時点 */
