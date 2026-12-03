@@ -3530,7 +3530,9 @@ test('PowerPoint のページ番号は、PowerPoint のスライド番号（<a:f
     {name: 'ppt/slides/slide2.xml', text: slide(2, shape(S.x + S.w - 200, S.footY, run('商談記録：格納先リンク')))},
     {name: 'ppt/slides/slide3.xml', text: slide(3, '')}
   ];
-  const blob = {_files: files, getName: () => 'x.pptx'};
+  // 書き出した PowerPoint は種類が pptx（zip に付け替えてから開く。付け替えないと Utilities.unzip が止まる）
+  let blobType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const blob = {_files: files, getName: () => 'x.pptx', getContentType: () => blobType, setContentType(t) { blobType = t; return this; }};
   const out = g.mtgPptxSlideNumbers_(blob);
   assert.strictEqual(out.count, 2, '表紙（ページ番号なし）は変えない');
   const text = name => out.blob._files.find(f => f.name === name).text;
@@ -3544,8 +3546,10 @@ test('PowerPoint のページ番号は、PowerPoint のスライド番号（<a:f
   assert.strictEqual(text('[Content_Types].xml'), '<Types/>', 'ほかのファイルはそのまま');
   assert.strictEqual(out.blob.getContentType(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
   // 直すところが無ければ元のまま（zip を作り直さない）
-  const none = g.mtgPptxSlideNumbers_({_files: files.slice(0, 2), getName: () => 'y.pptx'});
+  let noneType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const none = g.mtgPptxSlideNumbers_({_files: files.slice(0, 2), getName: () => 'y.pptx', getContentType: () => noneType, setContentType(t) { noneType = t; return this; }});
   assert.strictEqual(none.count, 0);
+  assert.strictEqual(none.blob.getContentType(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '直さないときも種類は pptx に戻す');
   // 書き出しから：会議のフォルダの .pptx は直したもの
   gas.get('MTG_OPTIONS').exportPptx = true;
   gas.fetchFiles = files;

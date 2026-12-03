@@ -969,6 +969,8 @@ function createGas(options) {
     },
     /** zip の中のファイル（モックの Blob の _files。{name, text}）を、名前と文字の Blob に */
     unzip(blob) {
+      // 本物と同じく、種類が zip でなければ止める
+      if (blob.getContentType && blob.getContentType() !== 'application/zip') throw new Error('引数が無効です: ContentType。次の型にしてください: application/zip');
       if (!blob._files) throw new Error('zip ではありません');
       return blob._files.map(f => Utilities.newBlob(f.text, 'application/octet-stream', f.name));
     },
@@ -1270,8 +1272,9 @@ function createGas(options) {
     fetch(url, params) {
       gas.fetches.push({url, params});
       const code = gas.fetchStatuses.length ? gas.fetchStatuses.shift() : gas.fetchStatus;
+      let type = 'application/pdf';
       const blob = {name: '', setName(n) { this.name = String(n); return this; }, getName() { return this.name; },
-        getContentType: () => 'application/pdf'};
+        getContentType: () => type, setContentType(t) { type = t; return this; }};
       // 書き出しの中身（PowerPoint の zip の中のファイル）。gas.fetchFiles があれば zip として返す
       if (gas.fetchFiles) blob._files = gas.fetchFiles.map(f => Object.assign({}, f));
       return {getResponseCode: () => code, getContentText: () => gas.fetchText, getBlob: () => blob};

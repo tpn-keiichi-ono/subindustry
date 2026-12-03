@@ -9756,7 +9756,14 @@ function mtgPptxSlideNumbers_(blob) {
   const EMU = 12700;   // 1pt
   const minX = (S.x + S.w - 120) * EMU;
   const minY = S.ruleY * EMU;
-  const files = Utilities.unzip(blob);
+  // Utilities.unzip は種類が zip のファイルしか開かない（PowerPoint の種類のままだと「引数が無効です: ContentType」。2026/12/03）
+  if (blob.setContentType) blob.setContentType('application/zip');
+  let files;
+  try {
+    files = Utilities.unzip(blob);
+  } finally {
+    if (blob.setContentType) blob.setContentType(MimeType.MICROSOFT_POWERPOINT);
+  }
   let count = 0;
   const out = files.map(f => {
     const name = f.getName();
