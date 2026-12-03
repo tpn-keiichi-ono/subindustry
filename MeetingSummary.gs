@@ -888,8 +888,43 @@ function mtgChosenText_(prev) {
   return fmt(prev.cutoff) + ' の' + MTG_OPTIONS.copyName + '（' + mtgCopyKindText_(prev.copyKind, prev.meeting) + '）以降';
 }
 
+/**
+ * その会議日の時点で作る（画面の「その会議日の時点で作る」）：シート（names）ごとの、その会議日（meeting）の本番の資料を作ったときの時点コピー。
+ * {byName: {シート名: {copyId, at: 資料を作った時刻}}, at: いちばん新しい時刻}。会議日の記録（時点コピー）が無いシート・開けないコピーがあれば止める
+ */
+function mtgAsOfOf_(meeting, names) {
+  const props = PropertiesService.getDocumentProperties();
+  const byName = {};
+  const missing = [];
+  names.forEach(name => {
+    const m = mtgMeetings_(props, name).find(x => !x.baseline && x.date === meeting && x.copy && x.copy.id);
+    if (m) byName[name] = {copyId: m.copy.id, at: m.cutoff};
+    else missing.push(name);
+  });
+  if (missing.length) {
+    throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の本番の資料を作ったときの' + MTG_OPTIONS.copyName + 'の記録が無いシートがあります（「' + missing.join('」「') +
+      '」）。その会議日の時点では作れません（「今のシートで作る」で作るか、シートを外してください）。');
+  }
+  const ids = names.map(name => byName[name].copyId).filter((id, i, list) => list.indexOf(id) === i);
+  ids.forEach(id => {
+    try {
+      SpreadsheetApp.openById(id);
+    } catch (_) {
+      throw new Error('会議日 ' + mtgShortDate_(meeting) + ' の' + MTG_OPTIONS.copyName + 'を開けません（ファイルを消した・権限が無いなど）。その会議日の時点では作れません。');
+    }
+  });
+  return {byName, at: Math.max.apply(null, names.map(name => byName[name].at))};
+}
+
+/** その会議日の時点で作るときの確かめの文 */
+function mtgAsOfText_(asOf) {
+  const at = Utilities.formatDate(new Date(asOf.at), Session.getScriptTimeZone(), 'M/d HH:mm');
+  return 'その会議日の時点で作ります：案件・数字・報告フラグは、その会議日の資料を作ったとき（' + at + '）の' + MTG_OPTIONS.copyName +
+    'の値、前回からの変化はその時刻までの変更の記録から出します。時点コピーと会議日の記録は変えません（次の会議の起点はそのまま）。';
+}
+
 /** 作る前の確かめの文（会議日（曜日）・シートごとの対象期間・同じ会議日の資料を作成済みか・ダミーの記録）。本番なら記録の注意も。point は選んだ比べる時点 */
-function mtgRunCheckText_(final, names, meeting, point) {
+function mtgRunCheckText_(final, names, meeting, point, asOf) {
   const props = PropertiesService.getDocumentProperties();
   const tz = Session.getScriptTimeZone();
   const fmt = at => Utilities.formatDate(new Date(at), tz, 'M/d HH:mm');
@@ -911,14 +946,14 @@ function mtgRunCheckText_(final, names, meeting, point) {
     return '・' + name + '：' + from + (prev && prev.copy ? '（その時点のコピーと比べる）' : '') +
       (prev && prev.chosen && !prev.copy && logStart && prev.cutoff < logStart ?
         '\n　※ 変更の記録は ' + fmt(logStart) + ' からです。それより前の変化は出ません。' : '') +
-      (final && p.same ? '\n　※ この会議日の資料は ' + fmt(p.same.cutoff) + ' に作成済み。作り直すと、次の会議の起点が今になります。' : '') +
+      (final && p.same && !asOf ? '\n　※ この会議日の資料は ' + fmt(p.same.cutoff) + ' に作成済み。作り直すと、次の会議の起点が今になります。' : '') +
       (dummy ? '\n　※ ダミーの変更の記録（' + dummy + '件）があります。資料に【ダミーデータを含む】と出ます。' +
         (final ? '配る資料なら、先に removeBusinessMtgDummyHistory() で消してください。' : '') : '');
   });
   return (final ? '本番の資料を作り、会議日を記録します。' : '試しに資料を作ります（会議日は記録しません。ファイル名に「試作」が付きます）。') +
     '\n\n会議日：' + mtgDateLabel_(meeting) + '\n比べる時点：' + (point ? '選んだ時点（全シート共通）' : '前回の会議（シートごと）') +
-    '\n対象期間\n' + lines.join('\n') +
-    (final ? '\n\nスプレッドシート全体を「' + MTG_OPTIONS.copyName + '」（別のスプレッドシート。タイトルは今の日時）にコピーし、次の会議の資料はそれと比べます。' +
+    '\n対象期間\n' + lines.join('\n') + (asOf ? '\n\n' + mtgAsOfText_(asOf) : '') +
+    (final && !asOf ? '\n\nスプレッドシート全体を「' + MTG_OPTIONS.copyName + '」（別のスプレッドシート。タイトルは今の日時）にコピーし、次の会議の資料はそれと比べます。' +
       '\n記録した会議日は、次の会議の資料の起点になります。配布したあとは作り直さないでください。' : '');
 }
 
@@ -926,7 +961,7 @@ function mtgRunCheckText_(final, names, meeting, point) {
  * 会議サマリを作り始める（画面の「作成する」から。MeetingSchedule.gs の runMeetingMaterials）。作っている途中の仕事があれば、cancelJob ならやめて作り、
  * そうでなければ止める。時間がかかれば区切って続ける（mtgJobRun_）。戻り値は終わり（区切ったとき）の知らせ
  */
-function mtgRunStart_(final, meeting, names, cancelJob, point, overwrite, variant) {
+function mtgRunStart_(final, meeting, names, cancelJob, point, overwrite, variant, asOf) {
   const started = mtgNow_();   // 6分の上限は、この実行を始めたときから
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (mtgJobLoad_()) {
@@ -937,6 +972,11 @@ function mtgRunStart_(final, meeting, names, cancelJob, point, overwrite, varian
   const job = {final, meeting, now: now.getTime(), names, items: [], stored: 0, copy: null, index: null, folderUrl: '',
     combined: !!MTG_OPTIONS.combined.enabled, point: point || null, sourceError: '', copyFix: null, overwrite: !!overwrite,
     variant: variant === 'report' ? 'report' : ''};   // 'report'：報告案件版（MeetingReport.gs）
+  // その会議日の時点で作る（asOf。mtgAsOfOf_）：中身の「今」はその会議日の資料作成時
+  if (asOf) {
+    job.asOf = asOf;
+    job.now = asOf.at;
+  }
   mtgJobSafetyTrigger_();   // 実行が強制終了されたら（メモリ不足など）、最後に保存した進み具合から続ける
   let done;
   try {
@@ -985,7 +1025,7 @@ function mtgJobRun_(ss, job, started) {
     const source = mtgJobSource_(ss, job, batch);
     // 読むのに時間がかかって、残りの時間が足りなければここで区切る（続きで読み直す）
     if (progressed && !fits(R.summaryMs + R.deckMs)) return mtgJobPause_(job);
-    const {plans, summaries} = mtgSummaries_(source, batch, new Date(job.now), job.final, job.meeting, job.point);
+    const {plans, summaries} = mtgSummaries_(source, batch, new Date(job.now), job.final, job.meeting, job.point, job.asOf);
     for (let i = 0; i < summaries.length; i++) {
       if (i > 0 && !fits(R.deckMs)) return mtgJobPause_(job);
       const summary = summaries[i];
@@ -1009,7 +1049,8 @@ function mtgJobRun_(ss, job, started) {
     }
   }
   // 本番：今の値を時点コピーに保存し（次の会議の資料はこれと比べる）、会議日を記録する。資料を全部作れてから
-  if (job.final && !job.copy) {
+  // その会議日の時点で作り直す（job.asOf）ときは、時点コピーも会議日の記録も変えない（次の会議の起点はその会議日の資料作成時のまま）
+  if (job.final && !job.copy && !job.asOf) {
     if (!fits(R.copyMs)) return mtgJobPause_(job);
     const copy = mtgSaveCopy_(ss, new Date(job.now), mtgCopyNote_('meeting', job.meeting));
     job.copy = {id: copy.id, title: copy.title, url: copy.url};
@@ -2431,7 +2472,7 @@ function mtgMeetingPending_(ss, meeting) {
  * names のシートの会議サマリの中身（mtgSummarize_）を、前回の会議（今回より前でいちばん新しい会議。そのあとに基準があれば基準）からの変化で作る。
  * 戻り値 {plans: [{name, meetings, previous, legacy, since, baseline, draft}], summaries}（読むだけ。記録しない）
  */
-function mtgSummaries_(ss, names, now, final, meeting, point) {
+function mtgSummaries_(ss, names, now, final, meeting, point, asOf) {
   const o = MTG_OPTIONS;
   const props = PropertiesService.getDocumentProperties();
   const scheduled = mtgScheduledPrevious_(meeting);
@@ -2464,11 +2505,19 @@ function mtgSummaries_(ss, names, now, final, meeting, point) {
   // 前回の時点コピーがあれば、前回からの変化はそれと比べる（開けなければ、変更の記録から出して知らせる）
   const copies = plans.map(p => (p.previous && p.previous.copy ? mtgOpenCopy_(p.previous.copy, p.name) : null));
   timer.lap('前回の時点コピー');
+  // その会議日の時点で作る（asOf。mtgAsOfOf_）：案件はその会議日の資料作成時の時点コピーから読み、変更の記録はその時刻までにする（シートごと）
+  const asOfBooks = {};
+  const asOfContext = name => {
+    const a = asOf && asOf.byName && asOf.byName[name];
+    if (!a) return {};
+    if (!asOfBooks[a.copyId]) asOfBooks[a.copyId] = SpreadsheetApp.openById(a.copyId);
+    return {now: new Date(a.at), log: context.log.filter(e => e.at == null || e.at <= a.at), sheetSource: asOfBooks[a.copyId], asOf: a};
+  };
   const summaries = plans.map((p, i) => {
     const summary = mtgSummarize_(ss, p.name, Object.assign({
       since: p.since, previous: p.previous, legacy: p.legacy, baseline: p.baseline, draft: p.draft, final,
       copy: copies[i] && copies[i].table ? copies[i] : null, copyError: copies[i] && copies[i].error || ''
-    }, context));
+    }, context, asOfContext(p.name)));
     timer.lap('「' + p.name + '」のシートを読んでまとめる');
     return summary;
   });
@@ -2505,7 +2554,7 @@ function mtgCombinedRun_(ss, job, started) {
       : job.names.slice(job.items.length);
     const source = mtgJobSource_(ss, job, batch);
     if (progressed && !fits(R.summaryMs + R.deckMs)) return mtgJobPause_(job);
-    const summaries = mtgSummaries_(source, batch, new Date(job.now), true, job.meeting, job.point).summaries;
+    const summaries = mtgSummaries_(source, batch, new Date(job.now), true, job.meeting, job.point, job.asOf).summaries;
     for (let i = 0; i < summaries.length; i++) {
       if (i > 0 && !fits(R.deckMs)) return mtgJobPause_(job);
       const summary = summaries[i];
@@ -2653,7 +2702,7 @@ function mtgCombinedCheck_(meeting, point, cancelJob, variant) {
  * 統合版を作り始める（画面の「作成する」から。作れるかは先に mtgCombinedCheck_ で確かめる）。時間がかかれば区切って続ける（mtgCombinedRun_。
  * 続きは個別の資料と同じトリガー continueBusinessMtgSummaries）。戻り値は終わり（区切ったとき）の知らせ
  */
-function mtgCombinedStart_(meeting, point, overwrite, cancelJob, variant) {
+function mtgCombinedStart_(meeting, point, overwrite, cancelJob, variant, asOf) {
   const started = mtgNow_();   // 6分の上限は、この実行を始めたときから
   if (cancelJob) mtgJobCancel_();   // 「やめて新しく作る」：作っている途中の仕事をやめる
   const check = mtgCombinedCheck_(meeting, point, false, variant);
@@ -2662,6 +2711,10 @@ function mtgCombinedStart_(meeting, point, overwrite, cancelJob, variant) {
   const job = {kind: 'combined', final: true, meeting, now: Date.now(), names: mtgTrackedNames_(ss), point: point || null, items: [],
     page: mtgCombinedFrontCount_(), deck: null, result: null, folderUrl: '', sourceError: '', overwrite: !!overwrite,
     variant: variant === 'report' ? 'report' : ''};   // 'report'：統合版の報告案件版（createBusinessMtgReportCombinedSummary()）
+  if (asOf) {   // その会議日の時点で作る（mtgAsOfOf_）
+    job.asOf = asOf;
+    job.now = asOf.at;
+  }
   mtgJobSafetyTrigger_();   // 実行が強制終了されたら（メモリ不足など）、最後に保存した進み具合から続ける
   let done;
   try {
@@ -4186,8 +4239,12 @@ function mtgCellLinks_(range) {
  */
 function mtgSummarize_(ss, name, context) {
   const o = MTG_OPTIONS;
-  const sheet = ss.getSheetByName(name);
-  if (!sheet) throw new Error('「' + name + '」シートが見つかりません。');
+  // その会議日の時点で作るとき（context.sheetSource）は、その時点コピーのシートから案件を読む
+  const sheet = (context.sheetSource || ss).getSheetByName(name);
+  if (!sheet) {
+    throw new Error(context.sheetSource ? 'その会議日の' + o.copyName + '（' + context.sheetSource.getName() + '）に「' + name + '」シートがありません。'
+      : '「' + name + '」シートが見つかりません。');
+  }
   const table = mtgReadDeals_(sheet, DIFF_RULES[name]);
   const deals = table.deals;
   const byKey = new Map();

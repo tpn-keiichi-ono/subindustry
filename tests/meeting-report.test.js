@@ -357,6 +357,47 @@ test('報告案件版を作る関数：前の関数はそのままで、ファ�
   assert.match(g.getMeetingRunData('report', true).title, /報告案件版/);
 });
 
+test('その会議日の時点で作る：過去の会議日の資料を、その会議日の資料作成時の時点コピーの値（案件・数字・報告フラグ）で作り直す。会議日の記録・時点コピーは変えない', () => {
+  const {gas, g, sheet} = setup();
+  const props = g.PropertiesService.getDocumentProperties();
+  const meetingsOf = () => JSON.parse(props.getProperty(gas.get('MTG_OPTIONS').meetingsKeyPrefix + '新FMT'));
+  gas.confirmAnswer = 'YES';
+  gas.promptAnswers = ['1', '10/23'];
+  g.createBusinessMtgReportSummaries();   // 本番：10/23 の会議日と時点コピーを記録する（報告フラグは A社・C社）
+  const recorded = meetingsOf();
+  const copies = gas.driveCopies.length;
+  // 会議のあと：A社の報告フラグを外す
+  sheet.getRange('AJ3').setValue(false);
+  const titlesOf = deck => deck.requests.filter(r => r.insertText).map(r => r.insertText.text).filter(t => /^RXシナリオ進捗における報告案件/.test(t));
+  // 今のシートで作る（今までどおり）：報告案件は C社だけ
+  gas.promptAnswers = ['1', '10/23'];
+  g.createBusinessMtgReportSummaries();
+  assert.strictEqual(titlesOf(gas.decks[gas.decks.length - 1]).length, 1, '今のシートでは報告案件は1件');
+  const copiesNow = gas.driveCopies.length;
+  assert.ok(copiesNow > copies, '今のシートで本番を作り直すと、時点コピーを作り直す（今までどおり）');
+  const afterNow = meetingsOf();
+  // その会議日の時点で作る：10/23 の時点コピー（今のシートで作り直したときのもの）の値
+  sheet.getRange('AJ3').setValue(true);    // 今のシートでは A社にまたチェック（その時点のコピーには無い）
+  sheet.getRange('AJ5').setValue(false);   // C社のチェックを外す
+  gas.runAsOf = true;
+  gas.promptAnswers = ['1', '10/23'];
+  g.createBusinessMtgReportSummaries();
+  const confirm = gas.alerts.filter(a => a.title === 'MeetingRunDialog').map(a => a.message).filter(m => /その会議日の時点で作ります/.test(m)).pop();
+  assert.ok(confirm, '確かめの文に、その会議日の時点で作ると書く');
+  assert.ok(!/作り直すと、次の会議の起点が今になります/.test(confirm), '会議日の記録を変えないので、起点が変わる注意は出さない');
+  const asOfTitles = titlesOf(gas.decks[gas.decks.length - 1]);
+  assert.strictEqual(asOfTitles.length, 1, 'その時点の報告フラグ（C社だけ）');
+  assert.ok(gas.decks[gas.decks.length - 1].requests.some(r => r.insertText && /販促最適化/.test(r.insertText.text)), 'C社の報告案件のページ');
+  assert.deepStrictEqual(meetingsOf(), afterNow, '会議日の記録は変えない（次の会議の起点はそのまま）');
+  assert.strictEqual(gas.driveCopies.length, copiesNow, '時点コピーを作らない');
+  assert.ok(recorded.length === afterNow.length);
+  // 時点コピーの記録が無い会議日は作れない（知らせる）
+  gas.promptAnswers = ['1', '10/30'];
+  g.createBusinessMtgReportSummaries();
+  assert.match(gas.alerts[gas.alerts.length - 1].message, /会議日 10\/30 の本番の資料を作ったときの時点コピーの記録が無いシートがあります（「新FMT」）/);
+  gas.runAsOf = false;
+});
+
 test('diagnoseBusinessMtgScenarioAmount：シナリオ見込額の前回比を、前回の時点コピーと案件ごとに突き合わせる（合計・違う行と値・列が数式か。得意先名は出さない）', () => {
   const {gas, g, sheet} = setup();
   gas.confirmAnswer = 'YES';

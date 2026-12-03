@@ -1326,7 +1326,7 @@ function mtgCompactCheck_(meeting, point, cancelJob, part) {
  * 統合版（報告用）を作り始める（画面の「作成する」から）。時間がかかれば区切って続ける（mtgCompactRun_。続きは continueBusinessMtgSummaries）。
  * 戻り値は終わり（区切ったとき）の知らせ
  */
-function mtgCompactStart_(meeting, point, overwrite, cancelJob, part) {
+function mtgCompactStart_(meeting, point, overwrite, cancelJob, part, asOf) {
   const started = mtgNow_();   // 6分の上限は、この実行を始めたときから
   if (cancelJob) mtgJobCancel_();   // 「やめて新しく作る」：作っている途中の仕事をやめる
   const check = mtgCompactCheck_(meeting, point);
@@ -1341,6 +1341,10 @@ function mtgCompactStart_(meeting, point, overwrite, cancelJob, part) {
     // 作る範囲：'overview' 全体サマリだけ（createBusinessMtgReportingOverview()。変化のあった案件のページを作らない）・
     // 'changes' 変化のあった案件だけ（createBusinessMtgReportingChanges()。前のページは表紙だけ）
     part: part || ''};
+  if (asOf) {   // その会議日の時点で作る（mtgAsOfOf_）
+    job.asOf = asOf;
+    job.now = asOf.at;
+  }
   mtgJobSafetyTrigger_();   // 実行が強制終了されたら（メモリ不足など）、最後に保存した進み具合から続ける
   let done;
   try {
@@ -1386,7 +1390,7 @@ function mtgCompactRun_(ss, job, started) {
       : job.names.slice(job.items.length);
     const source = mtgJobSource_(ss, job, batch);
     if (progressed && !fits(R.summaryMs + R.deckMs)) return mtgJobPause_(job);
-    const summaries = mtgSummaries_(source, batch, new Date(job.now), true, job.meeting, job.point).summaries;
+    const summaries = mtgSummaries_(source, batch, new Date(job.now), true, job.meeting, job.point, job.asOf).summaries;
     for (let i = 0; i < summaries.length; i++) {
       if (i > 0 && !fits(R.deckMs)) return mtgJobPause_(job);
       const summary = summaries[i];

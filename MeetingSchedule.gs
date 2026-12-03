@@ -451,16 +451,37 @@ function mschCheckInput_(kind, meeting, names) {
  * 作る前の確かめ（google.script.run から呼ぶ）。point は比べる時点（画面のプルダウンの key。空なら前回の会議）。
  * {text: 確かめの文} か {error: 作れない理由}
  */
-function checkMeetingRun(kind, final, meeting, names, point, cancelJob) {
+function checkMeetingRun(kind, final, meeting, names, point, cancelJob, asOf) {
   mschCheckKind_(kind);
   const date = mschCheckInput_(kind, meeting, names);
   if (kind === 'service') return {text: smtgRunCheckText_(!!final, date, names, smtgCheckPoint_(point))};
   const resolved = mtgResolvePoint_(point);
-  if (kind === 'combined') return mtgCombinedCheck_(date, resolved, !!cancelJob, final === 'report' ? 'report' : '');
+  // その会議日の時点で作る（asOf。画面のチェック）：その会議日の資料作成時の時点コピーが無ければ作れない（mtgAsOfOf_）
+  let at = null;
+  if (asOf) {
+    try {
+      at = mschAsOf_(kind, date, names);
+    } catch (error) {
+      return {error: String(error && error.message || error)};
+    }
+  }
+  const note = at ? '\n\n' + mtgAsOfText_(at) : '';
+  if (kind === 'combined') return mschWithNote_(mtgCombinedCheck_(date, resolved, !!cancelJob, final === 'report' ? 'report' : ''), note);
   // final でなければ全体サマリだけ（'changes' なら変化のあった案件だけ。mtgCompactPart_）
-  if (kind === 'compact') return mtgCompactCheck_(date, resolved, !!cancelJob, mtgCompactPart_(final));
-  const text = mtgRunCheckText_(!!final, names, date, resolved);
+  if (kind === 'compact') return mschWithNote_(mtgCompactCheck_(date, resolved, !!cancelJob, mtgCompactPart_(final)), note);
+  const text = mtgRunCheckText_(!!final, names, date, resolved, at);
   return {text: kind === 'report' ? mtgReportCheckText_() + '\n\n' + text : text};
+}
+
+/** その会議日の時点で作るときの時点コピー（統合版・統合版（報告用）はすべての追跡シート。mtgAsOfOf_） */
+function mschAsOf_(kind, date, names) {
+  const all = kind === 'combined' || kind === 'compact';
+  return mtgAsOfOf_(date, all ? mtgTrackedNames_(SpreadsheetApp.getActiveSpreadsheet()) : names);
+}
+
+/** 確かめの結果（{text} か {error}）の文の後ろに note を足す */
+function mschWithNote_(result, note) {
+  return result.error || !note ? result : Object.assign({}, result, {text: result.text.replace('、今のシートの値で作ります', '、その会議日の時点の値で作ります') + note});
 }
 
 /**
@@ -468,7 +489,7 @@ function checkMeetingRun(kind, final, meeting, names, point, cancelJob) {
  * （同じ会議日・同じ名前の PDF）の中身を書き換えて、リンクを変えない（mtgExistingPdf_・mtgOverwriteFile_）。{message: 終わりの知らせ}。
  * 作っている途中・結果を控える（mschRunState_）。同じ人が作っている途中なら作らない（画面が読み込み直されたあとに、もう一度押されても2回作らない）
  */
-function runMeetingMaterials(kind, final, meeting, names, cancelJob, point, overwrite) {
+function runMeetingMaterials(kind, final, meeting, names, cancelJob, point, overwrite, asOf) {
   mschCheckKind_(kind);
   const date = mschCheckInput_(kind, meeting, names);
   const running = mschRunState_();
@@ -484,9 +505,10 @@ function runMeetingMaterials(kind, final, meeting, names, cancelJob, point, over
       message = smtgRunStart_(!!final, date, names, !!cancelJob, smtgCheckPoint_(point), !!overwrite);
     } else {
       const resolved = mtgResolvePoint_(point);
-      message = kind === 'combined' ? mtgCombinedStart_(date, resolved, !!overwrite, !!cancelJob, final === 'report' ? 'report' : '')
-        : kind === 'compact' ? mtgCompactStart_(date, resolved, !!overwrite, !!cancelJob, mtgCompactPart_(final))
-        : mtgRunStart_(!!final, date, names, !!cancelJob, resolved, !!overwrite, kind === 'report' ? 'report' : '');
+      const at = asOf ? mschAsOf_(kind, date, names) : null;   // その会議日の時点で作る
+      message = kind === 'combined' ? mtgCombinedStart_(date, resolved, !!overwrite, !!cancelJob, final === 'report' ? 'report' : '', at)
+        : kind === 'compact' ? mtgCompactStart_(date, resolved, !!overwrite, !!cancelJob, mtgCompactPart_(final), at)
+        : mtgRunStart_(!!final, date, names, !!cancelJob, resolved, !!overwrite, kind === 'report' ? 'report' : '', at);
     }
     mschRunStateSave_(Object.assign({status: 'done', message, finishedAt: Date.now()}, base));
     return {message};
