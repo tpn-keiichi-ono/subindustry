@@ -7684,7 +7684,7 @@ function mtgPlanSlide_(p, now, name, options) {
 
 /**
  * 統合版の計画に対する積み上げの2ページ目（同じセクション）「サブインダストリー別」：サブインダストリーごとに、今年度の期待値の積み上げ（確度別の横棒。
- * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・A＋Bとの差（確度 A＋B の期待値 − 計画。2026/12/03）・
+ * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・計画との差（A＋B。確度 A＋B の期待値 − 計画。2026/12/03）・
  * 確度A・B の割合・時期未定（積み上げに含まない）。シートの順（DIFF_RULES。2026/12/03 まで達成率の高い順）で、いちばん下に合計。作れないシート（期待値・月（受注月）の列が無い）は下に「データなし」と理由
  */
 function mtgPlanBySubSlide_(summaries, now) {
@@ -7731,9 +7731,9 @@ function mtgPlanBySubSlide_(summaries, now) {
     el.push(mtgEmptyBox_(x, y + 26, 360, 64, 'gap', lacking.map(s => s.name + '：' + s.plan.gap).join('\n')));
     return {title, lead, elements: el};
   }
-  // 列：名前・横棒・積み上げ・達成率・計画との差・A＋Bとの差・確度A・B・時期未定
+  // 列：名前・横棒・積み上げ・達成率・計画との差・計画との差（A＋B）・確度A・B・時期未定
   const nameW = 112;
-  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: 'A＋Bとの差', w: 60}, {label: '確度A・B', w: 50},
+  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: '計画との差（A＋B）', w: 80}, {label: '確度A・B', w: 50},
     {label: '時期未定', w: 54}];
   const colsW = cols.reduce((sum, col) => sum + col.w, 0);
   const barX = x + nameW + 6;

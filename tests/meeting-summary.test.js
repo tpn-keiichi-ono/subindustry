@@ -3189,7 +3189,7 @@ test('計画に対する積み上げ：今年度の売上開始月ごとの期�
   assert.deepStrictEqual([merged.undated, merged.after.values], [{count: 1, value: 6, values: {C: 6}, counts: {C: 1}}, {C: 9}]);
   assert.strictEqual(plain(g.mtgPlanSlide_(merged, now, '全サブインダストリー')).title, '計画に対する積み上げ（全サブインダストリー）');
 
-  // 統合版の2ページ目：サブインダストリー別（シートの順。棒は確度別、計画は点線。右に積み上げ・達成率・計画との差・A＋Bとの差・確度A・B・時期未定。いちばん下に合計）
+  // 統合版の2ページ目：サブインダストリー別（シートの順。棒は確度別、計画は点線。右に積み上げ・達成率・計画との差・計画との差（A＋B）・確度A・B・時期未定。いちばん下に合計）
   const subs = [
     {name: '低い', plan: plain(g.mtgPlanOf_(deals, '低い', now, {weighted: true, startMonth: true}))},
     {name: '高い', plan: plain(g.mtgPlanOf_([deal('A-受注済み(100%)', 'won', 300, '2026/12'), deal('B-クロージング中(70%)', 'active', 140, '2027/01')],
