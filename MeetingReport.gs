@@ -308,8 +308,11 @@ function mtgReportPlanSlides_(s) {
   const fy = 'FY' + mtgFiscalYearKey_(s.now);
   const measure = fy + '売上';
   const sales = s.planSalesByMonth || mtgSalesPlanByMonthOf_([], s.name, s.now, {});
-  return [mtgPlanSlide_(sales, s.now, null, {measure, title: MTG_TITLES.plan + '（' + measure + '）'}),
-    mtgPlanSlide_(s.plan, s.now, null, {noPlan: true, title: MTG_OPTIONS.report.weightedPlanTitle})];
+  // 2026/12/03：FY26売上のページは隠し（report.salesPlanPage。true で出す）、期待値のページは計画を入れた「計画に対する積み上げ」に戻す
+  // （report.weightedNoPlan を true にすると、計画を入れない「期待値の積み上げ」）
+  const R = MTG_OPTIONS.report;
+  return (R.salesPlanPage ? [mtgPlanSlide_(sales, s.now, null, {measure, title: MTG_TITLES.plan + '（' + measure + '）'})] : [])
+    .concat([R.weightedNoPlan ? mtgPlanSlide_(s.plan, s.now, null, {noPlan: true, title: R.weightedPlanTitle}) : mtgPlanSlide_(s.plan, s.now)]);
 }
 
 /** 報告フラグのセルの値がチェック（TRUE）か（チェックボックスの true・文字の「TRUE」） */

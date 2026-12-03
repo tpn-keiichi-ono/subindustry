@@ -98,12 +98,9 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   const normal = plain(g.mtgSlides_(s));
   const slides = plain(g.mtgReportSlides_(s));
   const titles = slides.map(sl => sl.title);
-  // 数字のページは会議サマリと同じ。ただし計画に対する積み上げは2枚（FY26売上と計画・計画を入れない期待値。2026/11/20）
-  const planTitle = gas.get('MTG_TITLES').plan;
-  const fy = 'FY' + g.mtgFiscalYearKey_(s.now);
-  const numbers = [].concat.apply([], normal.slice(0, normal.findIndex(sl => sl.title === gas.get('MTG_TITLES').progress))
-    .map(sl => (sl.title === planTitle ? [planTitle + '（' + fy + '売上）', '期待値の積み上げ'] : [sl.title])));
-  assert.ok(numbers.indexOf('期待値の積み上げ') > 0);
+  // 数字のページは会議サマリと同じ（計画に対する積み上げは期待値と計画の1枚。2026/12/03 に FY26売上のページを隠し、計画入りに戻した）
+  const numbers = normal.slice(0, normal.findIndex(sl => sl.title === gas.get('MTG_TITLES').progress)).map(sl => sl.title);
+  assert.ok(numbers.indexOf(gas.get('MTG_TITLES').plan) > 0);
   // 表紙のあと・サマリーの前に「前回の宿題事項」（宿題事項のシートが無いので「データなし」の1枚）
   assert.deepStrictEqual(titles.slice(0, numbers.length + 1), [numbers[0], '前回の宿題事項'].concat(numbers.slice(1)), '表紙・宿題・数字のページ');
   assert.deepStrictEqual(titles.slice(numbers.length + 1), ['RXシナリオ進捗における報告案件①：A社／店舗DX基盤の刷新', 'RXシナリオ進捗における報告案件②：C社／販促最適化',
@@ -185,7 +182,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.ok(a.elements.every(el => el.shape !== 'ROUND_RECTANGLE'), '角の丸い四角は使わない');
 });
 
-test('報告案件版の計画に対する積み上げは2枚：FY26売上（受注月に置いた今年度の売上）と計画・計画を入れない期待値の積み上げ', () => {
+test('報告案件版の計画に対する積み上げ：既定は期待値と計画の1枚（FY26売上のページは隠す）。設定で FY26売上と計画・計画を入れない期待値の2枚', () => {
   const {gas, g} = setup();
   const s = summarize(g, '新FMT');
   const fy = 'FY' + g.mtgFiscalYearKey_(s.now);
@@ -195,6 +192,15 @@ test('報告案件版の計画に対する積み上げは2枚：FY26売上（受
   const deals = [{status: 'C-提案中(50%)', weighted: 30, planMonth: g.mtgPlanMonth_('20' + year + '/12')},
     {status: 'B-クロージング中(70%)', weighted: 45, planMonth: g.mtgPlanMonth_('20' + (Number(year) + 1) + '/02')}];
   const p = g.mtgPlanOf_(deals, '新FMT', s.now, null, 'weighted');
+  // 既定（2026/12/03 から）：FY26売上のページは出さず、期待値と計画の「計画に対する積み上げ」の1枚
+  const now1 = plain(g.mtgReportPlanSlides_(Object.assign({}, s, {planSalesByMonth: p, plan: p})));
+  assert.deepStrictEqual(now1.map(sl => sl.title), [gas.get('MTG_TITLES').plan]);
+  assert.ok(roles(now1[0]).indexOf('plan-plan') >= 0 && roles(now1[0]).indexOf('plan-line') >= 0, '計画の棒・線を入れる');
+  assert.ok(/計画 .+百万円に対して/.test(now1[0].lead));
+  // 設定で前の2枚（FY26売上と計画・計画を入れない期待値）
+  const R = gas.get('MTG_OPTIONS').report;
+  R.salesPlanPage = true;
+  R.weightedNoPlan = true;
   const [sales, weighted] = plain(g.mtgReportPlanSlides_(Object.assign({}, s, {planSalesByMonth: p, plan: p})));
   assert.strictEqual(sales.title, '計画に対する積み上げ（' + fy + '売上）');
   assert.ok(['plan-plan', 'plan-line', 'plan-gap'].every(r => roles(sales).indexOf(r) >= 0), '計画の棒・線・不足：' + sales.lead + JSON.stringify(roles(sales)));
@@ -212,7 +218,7 @@ test('報告案件版の計画に対する積み上げは2枚：FY26売上（受
   const [gap, still] = plain(g.mtgReportPlanSlides_(s));
   assert.ok(gap.lead.indexOf(gas.get('MTG_OPTIONS').gapText) >= 0, gap.lead);
   assert.strictEqual(still.title, '期待値の積み上げ');
-  // 報告案件版の資料に2枚とも入る（前の版は期待値と計画の1枚のまま）
+  // 設定のときは報告案件版の資料に2枚とも入る（前の版は期待値と計画の1枚のまま）
   const titles = plain(g.mtgReportSlides_(s)).map(sl => sl.title);
   assert.ok(titles.indexOf('計画に対する積み上げ（' + fy + '売上）') >= 0 && titles.indexOf('期待値の積み上げ') === titles.indexOf('計画に対する積み上げ（' + fy + '売上）') + 1);
   const normal = plain(g.mtgSlides_(s)).map(sl => sl.title);
