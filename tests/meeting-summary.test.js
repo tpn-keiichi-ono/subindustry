@@ -3708,6 +3708,10 @@ test('RXシナリオのポートフォリオは、サマリーと同じく失注
   const deals = [deal('C-提案中(50%)', 'active'), deal('A-受注済み(100%)', 'won'), deal('保留', 'hold'), deal('失注', 'lost')];
   const p = plain(g.mtgPortfolioOf_(deals, new Date(), table, null));
   assert.deepStrictEqual(p.deals.map(d => d.rank), ['C', 'A', '未設定'], '受注（A）・保留も入れる。失注は入れない');
+  // 前回（時点コピーの案件）も同じ数え方（受注も入れる）。受注のままの案件は前回比 ±0
+  const withPrev = plain(g.mtgPortfolioWithPrevious_(g.mtgPortfolioOf_(deals, new Date(), table, null), {table: Object.assign({deals}, table)},
+    {previous: {date: '2026/11/13'}, now: new Date()}, null));
+  assert.deepStrictEqual(withPrev.previous.deals.map(d => d.rank), ['C', 'A', '未設定'], '前回も受注（A）・保留を入れる');
   gas.get('MTG_OPTIONS').portfolio.dealScope = 'active';
   assert.strictEqual(plain(g.mtgPortfolioOf_(deals, new Date(), table, null)).deals.length, 1);
 });
