@@ -3697,6 +3697,17 @@ test('RXシナリオのポートフォリオ：シナリオ金額（サービス
   assert.deepStrictEqual([noSales.items[0].progress, noSales.items[0].basis], [(10 * 70 + 30 * 20) / 40, 'amount']);
 });
 
+test('RXシナリオのポートフォリオは、サマリーと同じく失注を除く全件（進行中・受注・保留）を数える。portfolio.dealScope を active にすると進行中だけ（前の版）', () => {
+  const {gas, g} = setup({edits: false});
+  const table = {has: {scenario: true, amount: true, weighted: true}, salesYears: []};
+  const deal = (status, kind) => ({customer: 'X', status, kind, scenarios: ['01-01'], amount: 10, weighted: 10, sales: {}});
+  const deals = [deal('C-提案中(50%)', 'active'), deal('A-受注済み(100%)', 'won'), deal('保留', 'hold'), deal('失注', 'lost')];
+  const p = plain(g.mtgPortfolioOf_(deals, new Date(), table, null));
+  assert.deepStrictEqual(p.deals.map(d => d.rank), ['C', 'A', '未設定'], '受注（A）・保留も入れる。失注は入れない');
+  gas.get('MTG_OPTIONS').portfolio.dealScope = 'active';
+  assert.strictEqual(plain(g.mtgPortfolioOf_(deals, new Date(), table, null)).deals.length, 1);
+});
+
 test('RXシナリオのポートフォリオのスライド：パイプラインの変化の次に ① 進捗 ② 売上ヒートマップ ③ ポートフォリオ図。按分の注記・その他の行は色なし・象限の色・円の凡例', () => {
   const gas = createGas();
   const g = gas.global;
@@ -3730,7 +3741,7 @@ test('RXシナリオのポートフォリオのスライド：パイプライン
   assert.deepStrictEqual(segs.slice(0, 2).map(el => [el.text, el.color]), [['90', o.colors.white], ['15', o.colors.ink]]);
   const bars = roleOf(progress, 'portfolio-bar');
   assert.ok(Math.abs(bars[0].w / bars[1].w - 90 / 15) < 0.01, '棒の長さは期待値');
-  assert.match(pLead(progress), /^進行中の期待値 163百万円・案件 5件を、RXシナリオ構成ごとに確度別に表示（期待値の大きい順）。最大は ID-POS分析（105）/);
+  assert.match(pLead(progress), /^期待値（失注除く）163百万円・案件 5件を、RXシナリオ構成ごとに確度別に表示（期待値の大きい順）。最大は ID-POS分析（105）/);
   assert.match(pLead(progress), /複数のシナリオを選んだ 1件は選んだ数で等分。未設定は 1件。前回比はデータなし（比べる時点コピーが無い）。$/);
   assert.strictEqual(progress.note, '※ 按分のため、シナリオの値を足しても合計と合わないことがあります');
   // 列の見出しの下に値の出どころ（想定売上は手動入力、期待値・シナリオ金額は自動算出）を小さく
@@ -3778,7 +3789,7 @@ test('RXシナリオのポートフォリオのスライド：パイプライン
   assert.deepStrictEqual(roleOf(heat, 'heat-foot-amount').map(el => el.text), ['50', '20', '5', '0']);
   assert.strictEqual(roleOf(heat, 'heat-foot-name')[0].text, '合計（按分）\nシナリオによる見込金額');
   assert.strictEqual(roleOf(heat, 'heat-foot-total')[0].text, '83／75');
-  assert.match(pLead(heat), /^得意先 × RXシナリオ構成の年度別売上（FY26〜27。進行中・按分）。上位 2社と、その他 2社。空白のセルは、.*合計の右はシナリオによる見込金額（サービスパッケージ合算）。前回比はデータなし（比べる時点コピーが無い）。$/);
+  assert.match(pLead(heat), /^得意先 × RXシナリオ構成の年度別売上（FY26〜27。失注除く・按分）。上位 2社と、その他 2社。空白のセルは、.*合計の右はシナリオによる見込金額（サービスパッケージ合算）。前回比はデータなし（比べる時点コピーが無い）。$/);
   // 凡例：色の濃さ（少ない → 多い（いちばん大きい値））と、セルの値の意味（シナリオごとの売上）
   assert.deepStrictEqual(roleOf(heat, 'heat-legend').map(el => el.text), ['少ない', '多い（60）']);
   assert.strictEqual(roleOf(heat, 'heat-legend-swatch').length, 5);
@@ -3857,8 +3868,8 @@ test('RXシナリオのポートフォリオ：列が無い・進行中の案件
   const sheet3 = portfolioSheet(gas3, PORTFOLIO_DEALS.filter(d => d[2] === '失注'));
   const table3 = gas3.global.mtgReadDeals_(sheet3, gas3.get('DIFF_RULES')['新FMT']);
   const none = plain(gas3.global.mtgPortfolioSlides_(gas3.global.mtgPortfolioOf_(table3.deals, new Date('2026-11-04T12:00:00+09:00'), table3)));
-  assert.deepStrictEqual(none.map(sl => [roleOf(sl, 'empty').length, roleOf(sl, 'gap').length, pLead(sl)]), [[1, 0, '進行中の案件なし。'],
-    [1, 0, '進行中の案件なし。'], [1, 0, '進行中の案件なし。']]);
+  assert.deepStrictEqual(none.map(sl => [roleOf(sl, 'empty').length, roleOf(sl, 'gap').length, pLead(sl)]), [[1, 0, '案件なし（失注除く）。'],
+    [1, 0, '案件なし（失注除く）。'], [1, 0, '案件なし（失注除く）。']]);
   // 今年度の売上がまだ入っていない（列はあるが空）：② はセルを 0 で出し（案件のある組み合わせは分かる）、③ は図を描かずに「該当なし」
   const gas4 = createGas();
   const sheet4 = portfolioSheet(gas4, PORTFOLIO_DEALS.map(d => d.slice(0, 6).concat(['', '', ''])));
@@ -3978,7 +3989,7 @@ test('RXシナリオのポートフォリオの前回比：前回の時点コピ
   const bars = roleOf(progress, 'portfolio-bar');
   const unit = (bars[0].w + bars[1].w) / 105;
   assert.ok(Math.abs(boxes[0].x - bars[0].x) < 0.01 && Math.abs(boxes[0].w - 60 * unit) < 0.01, '0 から前回の期待値（60）まで');
-  assert.match(pLead(progress), /^進行中の期待値 163百万円（前回比 \+95）・案件 5件/);
+  assert.match(pLead(progress), /^期待値（失注除く）163百万円（前回比 \+95）・案件 5件/);
   assert.ok(roleOf(progress, 'legend').some(el => el.text === '前回の期待値'));
   // 減ったとき：点線の箱（前回）が今の棒より長い。期待値の合計は今の棒の右（0 なら棒の左端）
   const down = g.mtgPortfolioWithPrevious_(g.mtgPortfolioOf_(prevTable.deals, now, prevTable), {table: table}, {previous: null, now, copyError: ''}, null);

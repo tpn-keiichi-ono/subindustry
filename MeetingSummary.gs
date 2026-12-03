@@ -407,6 +407,7 @@ const MTG_OPTIONS = {
   // 年度が変われば次の年度の列（FY27…）を読む。この列は ignoreHeaders で前回からの変化には出さないが、このページでは値を使う
   portfolio: {
     enabled: true,
+    dealScope: 'counted',   // 数える案件：'counted' 失注を除く全件（サマリーと同じ。2026/12/03 から）・'active' 進行中だけ（前の版）
     // 出すページ（この順に並べる）：'progress' ① RXシナリオ別の進捗・'heatmap' ② 得意先 × RXシナリオ 売上ヒートマップ・'map' ③ ポートフォリオ図。
     // 2026/11/04 に ② ③ は一旦出さないことにした（作る処理は残してある。戻すときは ['progress', 'heatmap', 'map'] にする）
     pages: ['progress'],
@@ -6145,6 +6146,11 @@ function mtgFiscalYearKey_(now) {
   return String(mtgMonthOf_(mtgFiscalStart_(now)).y).slice(-2);
 }
 
+/** RXシナリオのページで数える案件の言い方（portfolio.dealScope：失注除く（既定）か進行中） */
+function mtgPortfolioScopeWord_() {
+  return MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中' : '失注除く';
+}
+
 /**
  * RXシナリオのポートフォリオの中身（1つのシート）。進行中の案件の、シナリオ・確度・金額（今年度の売上は年度別の売上の列から）。
  * 戻り値 {fy: 売上の年度の名前（'FY26〜28'）, year: 今年度（'26'）, years: 売上の年度（['26', '27', '28']。シートに列のあるもの）,
@@ -6174,7 +6180,9 @@ function mtgPortfolioOf_(deals, now, table, statusTable, sameYears) {
     years,
     gaps,
     has: {weighted: !!table.has.weighted, scenarioAmount: !!table.has.scenarioAmount},
-    deals: deals.filter(d => d.kind === 'active').map(d => {
+    // 数える案件：失注を除く全件（進行中・受注・保留。サマリーの案件数・想定売上合計・期待値合計と同じ。2026/12/03 から。
+    // 前は進行中だけ。portfolio.dealScope を 'active' にすると前のまま）
+    deals: deals.filter(d => (o.portfolio.dealScope === 'active' ? d.kind === 'active' : !mtgExcludedStatus_(d.status))).map(d => {
       const byYear = {};
       years.forEach(y => { byYear[y] = d.sales && d.sales[y] != null ? d.sales[y] : null; });
       return {
@@ -6325,7 +6333,7 @@ function mtgPortfolioEmpty_(p, t, title, heading, needs) {
   if (reason) {
     return {title, lead: title + 'は' + MTG_OPTIONS.gapText + '（' + reason + '）。', elements: [head, mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'gap', reason)]};
   }
-  return {title, lead: '進行中の案件なし。', elements: [head, mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'none', '進行中の案件なし')]};
+  return {title, lead: (MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中の案件なし。' : '案件なし（失注除く）。'), elements: [head, mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'none', (MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中の案件なし' : '案件なし（失注除く）'))]};
 }
 
 /**
@@ -6388,7 +6396,7 @@ function mtgPortfolioProgressSlide_(p, t, pt) {
   const c = o.colors;
   const G = o.gapText;
   const title = MTG_TITLES.scenarioProgress;
-  const heading = 'シナリオ別 期待値の確度別内訳（進行中・按分・百万円）';
+  const heading = 'シナリオ別 期待値の確度別内訳（' + mtgPortfolioScopeWord_() + '・按分・百万円）';
   const empty = mtgPortfolioEmpty_(p, t, title, heading, ['scenario', 'weighted']);
   if (empty) return empty;
   const ranks = o.plan.ranks.concat([{key: o.plan.otherLabel, color: o.plan.otherColor}]);
@@ -6504,7 +6512,7 @@ function mtgPortfolioProgressSlide_(p, t, pt) {
         color, align: 'END', role: k === 2 ? 'portfolio-delta' : 'portfolio-value'}));
     });
   });
-  // 合計の行（進行中の案件すべて。件数・得意先は重ならずに数える。確度A・B は期待値全体のうち A・B。横棒は書かない）
+  // 合計の行（数える案件すべて。件数・得意先は重ならずに数える。確度A・B は期待値全体のうち A・B。横棒は書かない）
   const ty = top + rowH * rows.length;
   el.push({type: 'box', x, y: ty, w, h: 1, fill: c.dark, shape: 'RECTANGLE', role: 'portfolio-total-line'});
   el.push(mtgBox_(x, ty, nameW, rowH, '合計', {size, bold: true, color: c.ink, role: 'portfolio-total-name'}));
@@ -6528,7 +6536,7 @@ function mtgPortfolioProgressSlide_(p, t, pt) {
   const named = t.items.filter(item => item.sure != null);
   const best = named.slice().sort((a, b) => b.sure - a.sure)[0];
   const first = t.items[0];
-  const lead = '進行中の期待値 ' + mtgAmount_(t.total.weighted) + '百万円' + (pt ? '（' + p.vs + ' ' + mtgSignedCompact_(t.total.weighted - pt.total.weighted) + '）' : '') +
+  const lead = (MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中の期待値 ' : '期待値（失注除く）') + mtgAmount_(t.total.weighted) + '百万円' + (pt ? '（' + p.vs + ' ' + mtgSignedCompact_(t.total.weighted - pt.total.weighted) + '）' : '') +
     '・案件 ' + t.total.count + '件を、RXシナリオ構成ごとに確度別に表示（期待値の大きい順）。\n' +
     (first ? '最大は ' + first.key + '（' + mtgShare_(first.weighted) + '）' + (best ? '、確度A・B の割合が最も高いのは ' + best.key + '（' + Math.round(best.sure * 100) + '%）' : '') + '。'
       : 'RXシナリオ構成を選んだ案件なし。') +
@@ -6562,7 +6570,7 @@ function mtgPortfolioHeatmapSlide_(p, t, pt) {
   const G = o.gapText;
   const title = MTG_TITLES.scenarioHeatmap;
   const years = p.years || [];
-  const empty = mtgPortfolioEmpty_(p, t, title, '得意先 × RXシナリオ構成の年度別売上（進行中・按分・百万円）', ['scenario', 'sales']);
+  const empty = mtgPortfolioEmpty_(p, t, title, '得意先 × RXシナリオ構成の年度別売上（' + mtgPortfolioScopeWord_() + '・按分・百万円）', ['scenario', 'sales']);
   if (empty) return empty;
   // 列：シナリオ（売上の大きい順）。heatColumns より多ければ、残りを1つにまとめる。未設定は最後
   const named = t.items.slice().sort((a, b) => (b.sales - a.sales) || (b.weighted - a.weighted));
@@ -6761,7 +6769,7 @@ function mtgPortfolioHeatmapSlide_(p, t, pt) {
   const noteW = x + S.w - nx;
   const noteFit = mtgFitText_(noteText, noteW + S.padX, [6.5, 6, 5.5], 1);
   el.push(mtgBox_(nx - S.padX / 2, ly - 2, noteW + S.padX, 12, noteFit.lines[0], {size: noteFit.size, color: c.muted, role: 'heat-note'}));
-  const lead = '得意先 × RXシナリオ構成の年度別売上（' + p.fy + '。進行中・按分）。' + (others.length ? '上位 ' + topN.length + '社と、その他 ' + others.length + '社。'
+  const lead = '得意先 × RXシナリオ構成の年度別売上（' + p.fy + '。' + mtgPortfolioScopeWord_() + '・按分）。' + (others.length ? '上位 ' + topN.length + '社と、その他 ' + others.length + '社。'
     : topN.length + '社。') + (t.total.sales > 0 ? '' : p.fy + '売上がまだ入っていないため、セルは色だけ（得意先は想定売上の大きい順）。') +
     (pt ? '売上の合計は' + p.vs + ' ' + mtgSignedCompact_(t.total.sales - pt.total.sales) + '。' : '') +
     '\n空白のセルは、その得意先にまだそのシナリオの案件が無い組み合わせ。合計の右は' + P.scenarioAmountLabel + '（' + mtgScenarioAmountName_() + '）。' +
@@ -6797,12 +6805,12 @@ function mtgPortfolioMapSlide_(p, t, prevT) {
   if (empty) return empty;
   const pts = t.items.filter(item => item.count);
   if (!pts.length) {
-    return {title, lead: 'RXシナリオ構成を選んだ進行中の案件なし（' + P.unsetLabel + ' ' + (t.unset ? t.unset.count : 0) + '件）。', elements: [
-      mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'none', 'RXシナリオ構成を選んだ進行中の案件なし')]};
+    return {title, lead: 'RXシナリオ構成を選んだ' + (MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中の' : '') + '案件なし（' + P.unsetLabel + ' ' + (t.unset ? t.unset.count : 0) + '件）。', elements: [
+      mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'none', 'RXシナリオ構成を選んだ' + (MTG_OPTIONS.portfolio.dealScope === 'active' ? '進行中の案件なし' : '案件なし（失注除く）'))]};
   }
   // 今年度の売上がどのシナリオにも無い（まだ入力されていない）ときは、縦軸が作れないので図を描かない
   if (!pts.some(pt => pt.sales > 0)) {
-    const text = p.fy + '売上（年度別の売上の列）が、どのシナリオの進行中の案件にも入っていない';
+    const text = p.fy + '売上（年度別の売上の列）が、どのシナリオの案件にも入っていない';
     return {title, lead: p.fy + '売上が入っていないため、ポートフォリオ図は描けない（' + p.fy + '売上が入ると描く）。', elements: [
       mtgBox_(S.x, S.top - 2, 420, 20, 'RXシナリオ構成ごとの ' + p.fy + '売上と確度の進み具合', {size: 10.5, bold: true, color: c.ink}),
       mtgEmptyBox_(S.x, S.top + 26, 360, 64, 'none', text)]};
