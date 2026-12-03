@@ -2587,36 +2587,35 @@ test('統合版のスライド：表紙・目次・全サブインダストリ�
   assert.strictEqual(overview.title, T.overview);
   const table = overview.elements.find(el => el.type === 'table');
   const text = table.rows.map(r => r.cells.map(cell => cell.text.replace(/\n/g, ' ')));
-  assert.deepStrictEqual(table.rows[0].cells.map(cell => cell.text.replace(/\n/g, '')), ['サブインダストリー', '案件数（失注除く）', '期待値合計（失注除く）', '直近14日間の増減', '変化のある案件', '停滞', '確認事項', 'ページ'],
-    '増減の見出しは、いちばん多い比べ方（どれも初回なので直近14日間）');
+  assert.deepStrictEqual(table.rows[0].cells.map(cell => cell.text.replace(/\n/g, '')), ['サブインダストリー', '案件数（失注除く）', '想定売上合計（失注除く）', '期待値合計（失注除く）', '直近14日間の増減（期待値）', '変化のある案件', 'ページ'],
+    '増減の見出しは、いちばん多い比べ方（どれも初回なので直近14日間）。停滞・確認事項の列は出さない');
   const k = summaries.map(s => plain(s.kpi));
   const b = summaries.map(s => plain(s.bridge));
   const signed = v => g.mtgSigned_(v);
-  // 停滞をまだ数えられないシートは「データなし」（どのシートも数えられなければ合計も）
-  assert.ok(summaries.every(s => s.first && s.gaps.stalled));
+  assert.ok(b.every(x => x.amountEnd > 0), '想定売上合計がある');
   assert.deepStrictEqual(text.slice(1), [
-    ['新FMT', b[0].endCount + '件', g.mtgAmount_(b[0].end), signed(b[0].end - b[0].start), k[0].changed + '件', 'データなし', k[0].alerts + '項目', '6'],
-    ['新FMT2', b[1].endCount + '件', g.mtgAmount_(b[1].end), signed(b[1].end - b[1].start), k[1].changed + '件', 'データなし', k[1].alerts + '項目', String(start2)],
-    ['合計', (b[0].endCount + b[1].endCount) + '件', g.mtgAmount_(b[0].end + b[1].end), signed(b[0].end - b[0].start + b[1].end - b[1].start),
-      (k[0].changed + k[1].changed) + '件', 'データなし', (k[0].alerts + k[1].alerts) + '項目', '']
+    ['新FMT', b[0].endCount + '件', g.mtgAmount_(b[0].amountEnd), g.mtgAmount_(b[0].end), signed(b[0].end - b[0].start), k[0].changed + '件', '6'],
+    ['新FMT2', b[1].endCount + '件', g.mtgAmount_(b[1].amountEnd), g.mtgAmount_(b[1].end), signed(b[1].end - b[1].start), k[1].changed + '件', String(start2)],
+    ['合計', (b[0].endCount + b[1].endCount) + '件', g.mtgAmount_(b[0].amountEnd + b[1].amountEnd), g.mtgAmount_(b[0].end + b[1].end),
+      signed(b[0].end - b[0].start + b[1].end - b[1].start), (k[0].changed + k[1].changed) + '件', '']
   ]);
-  assert.match(leadOf(overview), /^2サブインダストリーの案件 \d+件・期待値合計 [\d,.]+百万円（どちらも失注除く）。$/);
+  assert.match(leadOf(overview), /^2サブインダストリーの案件 \d+件・想定売上合計 [\d,.]+百万円・期待値合計 [\d,.]+百万円（いずれも失注除く）。$/);
   assert.strictEqual(roleOf(overview, 'footer')[0].text, '全サブインダストリー（10/23 会議資料）　金額の単位：百万円', '※ が無ければ補足なし');
   // 比べ方が違うシートは、セルの1行目に何との比か
   const held = Object.assign({}, summaries[1], {first: false, previous: {date: '2026/10/09', cutoff: 1}});
   const mixed = plain(g.mtgOverviewSlide_([{summary: summaries[0], start: 3}, {summary: held, start: 13}, {summary: summaries[0], start: 23}]));
-  assert.strictEqual(mixed.elements[0].rows[2].cells[3].text, '前回比\n' + signed(b[1].end - b[1].start));
+  assert.strictEqual(mixed.elements[0].rows[2].cells[4].text, '前回比\n' + signed(b[1].end - b[1].start));
   assert.ok(table.y + table.rows.reduce((h, r) => h + r.h, 0) <= S.bottom, 'ページに入る');
 
   // 作れない値（列・記録が無い）は灰色の「データなし」、合計は作れたシートの分だけ（※）
   const lacking = Object.assign({}, summaries[1], {gaps: Object.assign({}, summaries[1].gaps, {weighted: '列が無い', changes: '記録が無い'})});
   const t2 = plain(g.mtgCombinedSlides_([summaries[0], lacking], '2026/10/23', false))[2];
   const rows2 = t2.elements.find(el => el.type === 'table').rows;
-  assert.deepStrictEqual(rows2[2].cells.slice(2, 5).map(cell => [cell.text, cell.fill]), [['データなし', '#F2F2F2'], ['データなし', '#F2F2F2'], ['データなし', '#F2F2F2']]);
-  assert.deepStrictEqual(rows2[3].cells.slice(2, 5).map(cell => cell.text), [g.mtgAmount_(b[0].end) + '※', signed(b[0].end - b[0].start) + '※', k[0].changed + '件※']);
-  assert.match(leadOf(t2), /（期待値の列が無いシートを除く）。$/);
+  assert.deepStrictEqual(rows2[2].cells.slice(3, 6).map(cell => [cell.text, cell.fill]), [['データなし', '#F2F2F2'], ['データなし', '#F2F2F2'], ['データなし', '#F2F2F2']]);
+  assert.deepStrictEqual(rows2[3].cells.slice(2, 6).map(cell => cell.text),
+    [g.mtgAmount_(b[0].amountEnd + b[1].amountEnd), g.mtgAmount_(b[0].end) + '※', signed(b[0].end - b[0].start) + '※', k[0].changed + '件※']);
+  assert.match(leadOf(t2), /・期待値合計 [\d,.]+百万円※（いずれも失注除く）。$/);
   assert.strictEqual(roleOf(t2, 'footer')[0].text, '【試作】全サブインダストリー（10/23 会議資料）　金額の単位：百万円　※ は「データなし」のシートを除いた合計');
-  assert.strictEqual(rows2[3].cells[5].text, 'データなし', '停滞はどのシートも数えられないので、合計も「データなし」');
   assert.strictEqual(plain(g.mtgCombinedSlides_(summaries, '2026/10/23', false))[0].template.subtitle, 'RX Business Meeting　事前資料【試作】');
 
   // 11のサブインダストリーでも1ページに入る（文字を小さくする）
@@ -3190,7 +3189,7 @@ test('計画に対する積み上げ：今年度の売上開始月ごとの期�
   assert.deepStrictEqual([merged.undated, merged.after.values], [{count: 1, value: 6, values: {C: 6}, counts: {C: 1}}, {C: 9}]);
   assert.strictEqual(plain(g.mtgPlanSlide_(merged, now, '全サブインダストリー')).title, '計画に対する積み上げ（全サブインダストリー）');
 
-  // 統合版の2ページ目：サブインダストリー別（達成率の高い順。棒は確度別、計画は点線。右に積み上げ・達成率・差・確度A・B・時期未定。いちばん下に合計）
+  // 統合版の2ページ目：サブインダストリー別（シートの順。棒は確度別、計画は点線。右に積み上げ・達成率・計画との差・A＋Bとの差・確度A・B・時期未定。いちばん下に合計）
   const subs = [
     {name: '低い', plan: plain(g.mtgPlanOf_(deals, '低い', now, {weighted: true, startMonth: true}))},
     {name: '高い', plan: plain(g.mtgPlanOf_([deal('A-受注済み(100%)', 'won', 300, '2026/12'), deal('B-クロージング中(70%)', 'active', 140, '2027/01')],
@@ -3199,11 +3198,11 @@ test('計画に対する積み上げ：今年度の売上開始月ごとの期�
   ];
   const bySub = plain(g.mtgPlanBySubSlide_(subs, now));
   assert.strictEqual(bySub.title, '計画に対する積み上げ（サブインダストリー別）');
-  assert.strictEqual(bySub.lead, '達成率の高い順。計画に届いているのは 2のうち 1。最も低いのは 低い（20%）。\n' +
+  assert.strictEqual(bySub.lead, 'シートの順。計画に届いているのは 2のうち 1。最も低いのは 低い（20%）。\n' +
     '時期未定：売上開始月が空・読めない案件の期待値（積み上げに含まない）。');
-  assert.deepStrictEqual(roleOf(bySub, 'plan-sub-name').map(el => el.text), ['高い', '低い', '合計']);
+  assert.deepStrictEqual(roleOf(bySub, 'plan-sub-name').map(el => el.text), ['低い', '高い', '合計'], 'シートの順（達成率の順に並べ替えない）');
   const values = roleOf(bySub, 'plan-sub-value').map(el => el.text);
-  assert.deepStrictEqual(values, ['440', '110%', '+40', '100%', '—', '78', '20%', '▲322', '71%', '6（1件）', '518', '65%', '▲282', '96%', '6（1件）']);
+  assert.deepStrictEqual(values, ['78', '20%', '▲322', '▲345', '71%', '6（1件）', '440', '110%', '+40', '+40', '100%', '—', '518', '65%', '▲282', '▲305', '96%', '6（1件）']);
   assert.strictEqual(roleOf(bySub, 'plan-sub-plan').length, 2, '計画の点線は合計の行には引かない');
   assert.ok(roleOf(bySub, 'plan-sub-plan').every(el => el.type === 'line' && el.dash));
   const bars = roleOf(bySub, 'plan-sub-bar');

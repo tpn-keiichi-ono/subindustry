@@ -5448,55 +5448,55 @@ function mtgContentsSlide_(sections) {
 }
 
 /**
- * 統合版の3枚目「全サブインダストリーの状況」：サブインダストリーごとの進行中案件・期待値合計・前回比・変化のある案件・停滞・確認事項と、
+ * 統合版の3枚目「全サブインダストリーの状況」：サブインダストリーごとの案件数・想定売上合計・期待値合計（どれも失注除く）・前回比（期待値）・変化のある案件と、
  * その資料の表紙のページ（この資料の中のページ。各資料のサマリーと同じ数え方。作れない値は灰色の「データなし」）。いちばん下に合計（作れたシートの分だけ）。
- * sections = [{summary, start: 始まりのページ}]
+ * 停滞・確認事項の列は出さない（2026/12/03。想定売上合計を足した）。sections = [{summary, start: 始まりのページ}]
  */
 function mtgOverviewSlide_(sections) {
   const o = MTG_OPTIONS;
   const c = o.colors;
   const S = MTG_SLIDE;
   const G = o.gapText;
-  const columns = mtgColumns_([142, 70, 84, 84, 92, 68, 70, 50], 0);
+  const columns = mtgColumns_([160, 84, 100, 100, 100, 70, 50], 0);
   // 増減の列の見出しは、いちばん多い比べ方（前回比・10/17比（基準）・直近14日間の増減）。ほかの比べ方のシートは、セルの1行目に何との比かを書く
   const versus = s => mtgVersus_(s).trim().replace(/で$/, '');   // 前回比・10/17比（基準）・直近14日間
   const counts = {};
   sections.forEach(x => { counts[versus(x.summary)] = (counts[versus(x.summary)] || 0) + 1; });
   const common = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '前回比';
   const vs = s => (versus(s) === common ? '' : versus(s) + '\n');
-  // 案件数・期待値合計は失注を除く（各資料のサマリーと同じ。シートで失注の行を除いて数えたのと同じ）
-  const labels = ['サブインダストリー', '案件数\n（失注除く）', '期待値合計\n（失注除く）', /比$/.test(common) ? common : common + 'の増減', '変化のある案件', '停滞', '確認事項', 'ページ'];
-  const total = {active: 0, weighted: 0, delta: 0, changed: 0, stalled: 0, alerts: 0, lack: {}};
+  // 案件数・想定売上合計・期待値合計は失注を除く（各資料のサマリーと同じ。シートで失注の行を除いて数えたのと同じ）。増減は期待値の増減
+  const labels = ['サブインダストリー', '案件数\n（失注除く）', '想定売上合計\n（失注除く）', '期待値合計\n（失注除く）',
+    (/比$/.test(common) ? common : common + 'の増減') + '\n（期待値）', '変化のある案件', 'ページ'];
+  const total = {active: 0, amount: 0, weighted: 0, delta: 0, changed: 0, lack: {}};
   const lines = sections.map(({summary: s, start}) => {
     const k = s.kpi;
     const lack = s.gaps || {};
     const b = s.bridge;
     total.active += b.endCount;
-    total.alerts += k.alerts;
+    if (lack.amount) total.lack.amount = true;
+    else total.amount += b.amountEnd || 0;
     if (lack.weighted) total.lack.weighted = true;
     else total.weighted += b.end;
     if (lack.weighted || lack.changes) total.lack.delta = true;
     else total.delta += b.end - b.start;
     if (lack.changes) total.lack.changed = true;
     else total.changed += k.changed;
-    if (lack.stalled) total.lack.stalled = true;
-    else total.stalled += k.stalled;
     return {name: s.name, page: String(start), values: [
       b.endCount + '件',
+      lack.amount ? null : mtgAmount_(b.amountEnd || 0),
       lack.weighted ? null : mtgAmount_(b.end),
       lack.weighted || lack.changes ? null : vs(s) + mtgSigned_(b.end - b.start),
-      lack.changes ? null : k.changed + '件',
-      lack.stalled ? null : k.stalled + '件',
-      k.alerts + '項目'
+      lack.changes ? null : k.changed + '件'
     ]};
   });
   // 合計：作れたシートの分だけ（作れないシートがあれば ※。どのシートも作れなければ「データなし」）
   const of = (i, text, key) => (lines.every(line => line.values[i] == null) ? null : text + (total.lack[key] ? '※' : ''));
-  const sum = {name: '合計', page: '', total: true, values: [total.active + '件', of(1, mtgAmount_(total.weighted), 'weighted'),
-    of(2, mtgSigned_(total.delta), 'delta'), of(3, total.changed + '件', 'changed'), of(4, total.stalled + '件', 'stalled'), total.alerts + '項目']};
+  const sum = {name: '合計', page: '', total: true, values: [total.active + '件', of(1, mtgAmount_(total.amount), 'amount'),
+    of(2, mtgAmount_(total.weighted), 'weighted'), of(3, mtgSigned_(total.delta), 'delta'), of(4, total.changed + '件', 'changed')]};
   // リード文は1行（表を大きく。11サブインダストリーと合計が1ページに入るように）。合計に ※ があるときは、出典の行の後ろに意味を書く
-  const lead = sections.length + 'サブインダストリーの案件 ' + total.active + '件・期待値合計 ' + mtgAmount_(total.weighted) + '百万円（どちらも失注除く）' +
-    (total.lack.weighted ? '（期待値の列が無いシートを除く）' : '') + '。';
+  // 列が無いシートを除いた合計には ※（意味は下の補足。リード文を2行にしない）
+  const lead = sections.length + 'サブインダストリーの案件 ' + total.active + '件・想定売上合計 ' + mtgAmount_(total.amount) + '百万円' +
+    (total.lack.amount ? '※' : '') + '・期待値合計 ' + mtgAmount_(total.weighted) + '百万円' + (total.lack.weighted ? '※' : '') + '（いずれも失注除く）。';
   const marked = sum.values.some(v => /※$/.test(v || ''));
   const top = Math.max(S.summaryTop, Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h)) + 4);
   // 表の文字は、ページに入る大きさ（9pt から 0.5pt ずつ 7pt まで）
@@ -5504,7 +5504,7 @@ function mtgOverviewSlide_(sections) {
     const cell = (text, extra) => Object.assign({text, size, lines: 2, align: 'CENTER', fill: c.white, color: c.body}, extra || {});
     const rows = lines.concat([sum]).map(line => mtgRow_(columns, [
       {text: line.name, size, bold: true, color: c.ink, fill: c.greenSoft}
-    ].concat(line.values.map((v, i) => (v == null ? mtgGapCell_(cell('')) : cell(v, i === 1 || i === 2 ? {align: 'END'} : {}))))
+    ].concat(line.values.map((v, i) => (v == null ? mtgGapCell_(cell('')) : cell(v, i >= 1 && i <= 3 ? {align: 'END'} : {}))))
       .concat([cell(line.page, {bold: true, color: c.greenDark})])
       .map(x => (line.total && x.fill !== c.gap ? Object.assign({}, x, {bold: true, fill: c.greenSoft}) : x)), 0));
     return [mtgHeadRow_(columns, labels, size)].concat(rows);
@@ -7684,8 +7684,8 @@ function mtgPlanSlide_(p, now, name, options) {
 
 /**
  * 統合版の計画に対する積み上げの2ページ目（同じセクション）「サブインダストリー別」：サブインダストリーごとに、今年度の期待値の積み上げ（確度別の横棒。
- * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・確度A・B の割合・時期未定（積み上げに含まない）。達成率の高い順で、
- * いちばん下に合計。作れないシート（期待値・月（受注月）の列が無い）は下に「データなし」と理由
+ * 前のページと同じ数え方）と計画（点線）。右に積み上げ・達成率・計画との差・A＋Bとの差（確度 A＋B の期待値 − 計画。2026/12/03）・
+ * 確度A・B の割合・時期未定（積み上げに含まない）。シートの順（DIFF_RULES。2026/12/03 まで達成率の高い順）で、いちばん下に合計。作れないシート（期待値・月（受注月）の列が無い）は下に「データなし」と理由
  */
 function mtgPlanBySubSlide_(summaries, now) {
   const S = MTG_SLIDE;
@@ -7696,17 +7696,17 @@ function mtgPlanBySubSlide_(summaries, now) {
   const rate = p => (p.plan > 0 ? Math.round(p.total / p.plan * 100) : null);
   const sure = p => (p.byRank.A || 0) + (p.byRank.B || 0);
   const pct = (v, total) => (total > 0 ? Math.round(v / total * 100) + '%' : '—');
-  const ok = summaries.filter(s => !s.plan.gap).map(s => ({name: s.name, p: s.plan}))
-    .sort((a, b) => ((rate(b.p) || 0) - (rate(a.p) || 0)) || (b.p.total - a.p.total));
+  const ok = summaries.filter(s => !s.plan.gap).map(s => ({name: s.name, p: s.plan}));
   const lacking = summaries.filter(s => s.plan.gap);
   const merged = mtgMergePlans_(ok.map(x => x.p));
   const first = mtgMonthOf_(merged.start);
   const last = mtgMonthOf_(merged.start + 11);
   const period = String(first.y).slice(2) + '/' + first.m + '〜' + String(last.y).slice(2) + '/' + last.m;
   const reached = ok.filter(x => x.p.total >= x.p.plan && x.p.plan > 0);
-  const low = ok[ok.length - 1];
+  // 最も達成率の低いサブインダストリー（同じ率なら後ろのもの。並びはシートの順なので探す）
+  const low = ok.reduce((m, item) => (!m || (rate(item.p) || 0) <= (rate(m.p) || 0) ? item : m), null);
   const lead = ok.length
-    ? '達成率の高い順。計画に届いているのは ' + ok.length + 'のうち ' + reached.length + '。' +
+    ? 'シートの順。計画に届いているのは ' + ok.length + 'のうち ' + reached.length + '。' +
       (low && rate(low.p) != null ? '最も低いのは ' + low.name + '（' + rate(low.p) + '%）。' : '') + '\n時期未定：' + mtgPlanMonthName_() + 'が空・読めない案件の期待値（積み上げに含まない）。'
     : '計画に対する積み上げは' + o.gapText + '（どのシートにも期待値・' + mtgPlanMonthName_() + 'の列が無い）。';
   const x = S.x;
@@ -7731,9 +7731,10 @@ function mtgPlanBySubSlide_(summaries, now) {
     el.push(mtgEmptyBox_(x, y + 26, 360, 64, 'gap', lacking.map(s => s.name + '：' + s.plan.gap).join('\n')));
     return {title, lead, elements: el};
   }
-  // 列：名前・横棒・積み上げ・達成率・計画との差・確度A・B・時期未定
+  // 列：名前・横棒・積み上げ・達成率・計画との差・A＋Bとの差・確度A・B・時期未定
   const nameW = 112;
-  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: '確度A・B', w: 50}, {label: '時期未定', w: 54}];
+  const cols = [{label: '積み上げ', w: 52}, {label: '達成率', w: 44}, {label: '計画との差', w: 58}, {label: 'A＋Bとの差', w: 60}, {label: '確度A・B', w: 50},
+    {label: '時期未定', w: 54}];
   const colsW = cols.reduce((sum, col) => sum + col.w, 0);
   const barX = x + nameW + 6;
   const barW = w - nameW - 6 - colsW - 10;
@@ -7770,12 +7771,13 @@ function mtgPlanBySubSlide_(summaries, now) {
     }
     const r = rate(p);
     const diff = p.total - p.plan;
+    const sureDiff = sure(p) - p.plan;
     const undated = p.undated || {count: 0, value: 0};
-    const values = [mtgAmount_(Math.round(p.total)), r == null ? '—' : r + '%', mtgSigned_(Math.round(diff)), pct(sure(p), p.total),
-      undated.count ? mtgAmount_(Math.round(undated.value)) + '（' + undated.count + '件）' : '—'];
+    const values = [mtgAmount_(Math.round(p.total)), r == null ? '—' : r + '%', mtgSigned_(Math.round(diff)), mtgSigned_(Math.round(sureDiff)),
+      pct(sure(p), p.total), undated.count ? mtgAmount_(Math.round(undated.value)) + '（' + undated.count + '件）' : '—'];
     values.forEach((text, k) => {
-      const short = k === 2 && diff < 0;
-      el.push(mtgBox_(cols[k].x - S.padX / 2, ry, cols[k].w + S.padX, rowH, text, {size: k === 4 ? 7.5 : 8.5, bold: k <= 2,
+      const short = (k === 2 && diff < 0) || (k === 3 && sureDiff < 0);
+      el.push(mtgBox_(cols[k].x - S.padX / 2, ry, cols[k].w + S.padX, rowH, text, {size: k === 5 ? 7.5 : 8.5, bold: k <= 3,
         color: short ? c.dark : k === 1 && r != null && r >= 100 ? c.greenDark : c.ink, align: 'END', role: 'plan-sub-value'}));
     });
   });
