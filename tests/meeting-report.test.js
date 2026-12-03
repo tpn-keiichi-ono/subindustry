@@ -392,7 +392,22 @@ test('その会議日の時点で作る：過去の会議日の資料を、そ�
   assert.deepStrictEqual(meetingsOf(), afterNow, '会議日の記録は変えない（次の会議の起点はそのまま）');
   assert.strictEqual(gas.driveCopies.length, copiesNow, '時点コピーを作らない');
   assert.ok(recorded.length === afterNow.length);
-  // 時点コピーの記録が無い会議日は作れない（知らせる）
+  // 使う時点を時点コピーの一覧から選ぶ（画面の「使う時点」）：2つ目の時点コピー（今のシートで作り直したとき。C社だけ）を選ぶと、その値
+  gas.runAsOf = data => {
+    const copies = data.points.filter(p => p.key.indexOf('copy:') === 0);
+    return copies[0].key;   // 新しい順のいちばん上（作り直したとき）
+  };
+  gas.promptAnswers = ['1', '10/23'];
+  g.createBusinessMtgReportSummaries();
+  const chosen = gas.alerts.filter(a => a.title === 'MeetingRunDialog').map(a => a.message).filter(m => /選んだ時点で作ります/.test(m)).pop();
+  assert.ok(chosen && /時点コピー「時点コピー_/.test(chosen), '確かめの文に選んだ時点コピーを書く');
+  assert.strictEqual(titlesOf(gas.decks[gas.decks.length - 1]).length, 1, '選んだ時点コピーの報告フラグ（C社だけ）');
+  assert.deepStrictEqual(meetingsOf(), afterNow, '会議日の記録は変えない');
+  // 使う時点が比べる時点より前なら止める
+  assert.throws(() => g.mtgAsOfCheckPoint_({byName: {新FMT: {at: 1000}}, at: 1000}, {date: '2026/10/01', cutoff: 2000, chosen: true}, '2026/10/23', ['新FMT']),
+    /使う時点（.+）が、「新FMT」の比べる時点（.+）より前です/);
+  // 時点コピーの記録が無い会議日は作れない（知らせる。前の版のチェック）
+  gas.runAsOf = true;
   gas.promptAnswers = ['1', '10/30'];
   g.createBusinessMtgReportSummaries();
   assert.match(gas.alerts[gas.alerts.length - 1].message, /会議日 10\/30 の本番の資料を作ったときの時点コピーの記録が無いシートがあります（「新FMT」）/);

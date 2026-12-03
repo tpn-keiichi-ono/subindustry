@@ -460,7 +460,8 @@ function checkMeetingRun(kind, final, meeting, names, point, cancelJob, asOf) {
   let at = null;
   if (asOf) {
     try {
-      at = mschAsOf_(kind, date, names);
+      at = mschAsOf_(kind, date, names, asOf);
+      mtgAsOfCheckPoint_(at, resolved, date, kind === 'combined' || kind === 'compact' ? mtgTrackedNames_(SpreadsheetApp.getActiveSpreadsheet()) : names);
     } catch (error) {
       return {error: String(error && error.message || error)};
     }
@@ -473,15 +474,19 @@ function checkMeetingRun(kind, final, meeting, names, point, cancelJob, asOf) {
   return {text: kind === 'report' ? mtgReportCheckText_() + '\n\n' + text : text};
 }
 
-/** その会議日の時点で作るときの時点コピー（統合版・統合版（報告用）はすべての追跡シート。mtgAsOfOf_） */
-function mschAsOf_(kind, date, names) {
-  const all = kind === 'combined' || kind === 'compact';
-  return mtgAsOfOf_(date, all ? mtgTrackedNames_(SpreadsheetApp.getActiveSpreadsheet()) : names);
+/**
+ * 使う時点（画面の「使う時点」）の時点コピー（統合版・統合版（報告用）はすべての追跡シート）。asOf が 'copy:<ID>' なら選んだ時点コピー（mtgAsOfCopy_）、
+ * true ならその会議日のいちばん古い資料作成時の時点コピー（mtgAsOfOf_。前の版の画面のチェック）。空なら null（今のシート）
+ */
+function mschAsOf_(kind, date, names, asOf) {
+  if (!asOf) return null;
+  const all = kind === 'combined' || kind === 'compact' ? mtgTrackedNames_(SpreadsheetApp.getActiveSpreadsheet()) : names;
+  return typeof asOf === 'string' ? mtgAsOfCopy_(asOf, all) : mtgAsOfOf_(date, all);
 }
 
 /** 確かめの結果（{text} か {error}）の文の後ろに note を足す */
 function mschWithNote_(result, note) {
-  return result.error || !note ? result : Object.assign({}, result, {text: result.text.replace('、今のシートの値で作ります', '、その会議日の時点の値で作ります') + note});
+  return result.error || !note ? result : Object.assign({}, result, {text: result.text.replace('、今のシートの値で作ります', '、使う時点の値で作ります') + note});
 }
 
 /**
@@ -505,7 +510,8 @@ function runMeetingMaterials(kind, final, meeting, names, cancelJob, point, over
       message = smtgRunStart_(!!final, date, names, !!cancelJob, smtgCheckPoint_(point), !!overwrite);
     } else {
       const resolved = mtgResolvePoint_(point);
-      const at = asOf ? mschAsOf_(kind, date, names) : null;   // その会議日の時点で作る
+      const at = asOf ? mschAsOf_(kind, date, names, asOf) : null;   // 使う時点（時点コピー）
+      if (at) mtgAsOfCheckPoint_(at, resolved, date, kind === 'combined' || kind === 'compact' ? mtgTrackedNames_(SpreadsheetApp.getActiveSpreadsheet()) : names);
       message = kind === 'combined' ? mtgCombinedStart_(date, resolved, !!overwrite, !!cancelJob, final === 'report' ? 'report' : '', at)
         : kind === 'compact' ? mtgCompactStart_(date, resolved, !!overwrite, !!cancelJob, mtgCompactPart_(final), at)
         : mtgRunStart_(!!final, date, names, !!cancelJob, resolved, !!overwrite, kind === 'report' ? 'report' : '', at);

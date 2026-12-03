@@ -4,7 +4,7 @@
  *   1つ目の答え：作るシートの番号（空欄なら、画面で初めに選ばれているシート。「1,3」のように複数も。統合版・統合版（報告用）には無い）
  *   2つ目の答え：会議日（「10/23」など。画面のプルダウンで選んだ会議日、または「一覧に無い日を入力」）
  * 比べる時点は gas.runPoint（画面のプルダウンの key。関数なら画面の内容から選ぶ。空なら前回の会議）。
- * 「その会議日の時点で作る」は gas.runAsOf（true ならチェックを入れる）。
+ * 使う時点は gas.runAsOf（画面の「使う時点」の key。関数なら画面の内容から選ぶ。true は前の版のチェック（その会議日の時点）。空なら今のシート）。
  * 作っている途中の仕事があれば、画面の知らせを gas.alerts に残し、gas.confirmAnswer が YES なら「やめて新しく作る」を選んだとみなす。
  * 「次へ（確かめる）」の文は、本番なら gas.alerts に残し、gas.confirmAnswer が YES のときだけ「作成する」を押す。結果の文も gas.alerts に残す。
  * 本物の関数（画面を開く）は gas.realRun に残す。
@@ -60,7 +60,7 @@ function emulate(gas, kind, final) {
   }
   const meeting = take();
   const point = typeof gas.runPoint === 'function' ? gas.runPoint(data) : gas.runPoint || '';
-  const asOf = !!gas.runAsOf;
+  const asOf = typeof gas.runAsOf === 'function' ? gas.runAsOf(data) : gas.runAsOf || '';
   const check = g.checkMeetingRun(kind, final, meeting, names, point, cancelJob, asOf);
   if (check.error) {
     gas.alerts.push({title: 'MeetingRunDialog', message: check.error});

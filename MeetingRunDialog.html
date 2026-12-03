@@ -142,9 +142,9 @@
         <span class="hint" id="pointHint"></span>
       </section>
       <section class="field" id="asOfField">
-        <div class="label">使う値</div>
-        <label class="check"><input type="checkbox" id="asOf">その会議日の時点で作る（過去の会議日の資料を作り直すとき）</label>
-        <span class="hint">その会議日の本番の資料を作ったときの時点コピーの値（案件・数字・報告フラグ）で作ります。外すと今のシートの値で作ります。</span>
+        <div class="label">使う時点</div>
+        <div class="row"><select id="asOf" aria-label="使う時点"></select></div>
+        <span class="hint">資料の値（案件・数字・報告フラグ）をどの時点から読むか。時点コピーを選ぶと、その時点のシートの値で作り、「比べる時点」からその時点までの変化を出します（過去の会議日の資料を作り直すとき）。</span>
       </section>
       <section class="field" id="sheetsField">
         <div class="label">作る資料<span><button type="button" class="link-btn" id="all">すべて選ぶ</button>　<button type="button" class="link-btn" id="none">すべて外す</button></span></div>
@@ -337,6 +337,30 @@
       if (data.canPickTime) add(TIME, '日時を指定…');
       select.value = Array.from(select.options).some(o => o.value === keep) ? keep : '';
       onPointChange();
+      renderAsOf();
+    }
+
+    // 使う時点（初めは今のシート。候補は時点コピー。新しい順）
+    function renderAsOf() {
+      if (!data) return;
+      const select = $('asOf');
+      const keep = select.value;
+      select.textContent = '';
+      const add = (value, text, parent) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        (parent || select).appendChild(option);
+      };
+      add('', '今のシートの値（いつもどおり）');
+      const copies = (data.points || []).filter(p => p.key.indexOf('copy:') === 0);
+      if (copies.length) {
+        const group = document.createElement('optgroup');
+        group.label = '時点コピー（その時点のシートの値で作る）';
+        select.appendChild(group);
+        copies.forEach(p => add(p.key, p.label, group));
+      }
+      select.value = Array.from(select.options).some(o => o.value === keep) ? keep : '';
     }
 
     function onPointChange() {
@@ -435,7 +459,7 @@
 
     // その会議日の時点で作るか（RX Service Meeting は使わない）
     function asOfValue() {
-      return KIND !== 'service' && $('asOf').checked;
+      return KIND !== 'service' ? $('asOf').value : '';
     }
 
     function check() {

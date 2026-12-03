@@ -934,9 +934,50 @@ function mtgAsOfOf_(meeting, names) {
   return {byName, at, title, late};
 }
 
+/**
+ * 使う時点に選んだ時点コピー（key 'copy:<ID>'。画面の「使う時点」）：{byName: {シート名: {copyId, at}}, at, title, chosen: true}。
+ * 見つからない・開けない・シートが無ければ止める
+ */
+function mtgAsOfCopy_(key, names) {
+  const c = mtgComparePoints_(SpreadsheetApp.getActiveSpreadsheet()).find(p => p.key === key);
+  if (!c || !c.copyId) throw new Error('使う時点（' + MTG_OPTIONS.copyName + '）が見つかりません。画面を開き直して、選び直してください。');
+  let book;
+  try {
+    book = SpreadsheetApp.openById(c.copyId);
+  } catch (_) {
+    throw new Error('使う時点に選んだ' + MTG_OPTIONS.copyName + '（' + c.label + '）を開けません（ファイルを消した・権限が無いなど）。ほかの時点を選んでください。');
+  }
+  const lacking = names.filter(name => !book.getSheetByName(name));
+  if (lacking.length) {
+    throw new Error('使う時点に選んだ' + MTG_OPTIONS.copyName + '（' + book.getName() + '）に「' + lacking.join('」「') + '」シートがありません。ほかの時点を選ぶか、シートを外してください。');
+  }
+  const byName = {};
+  names.forEach(name => { byName[name] = {copyId: c.copyId, at: c.at}; });
+  return {byName, at: c.at, title: book.getName(), chosen: true};
+}
+
+/** 使う時点（asOf）が、比べる時点（選んだ point か、シートごとの前回）より後か。前なら止める */
+function mtgAsOfCheckPoint_(asOf, point, meeting, names) {
+  if (!asOf) return;
+  const props = PropertiesService.getDocumentProperties();
+  const scheduled = mtgScheduledPrevious_(meeting);
+  const fmt = at => Utilities.formatDate(new Date(at), Session.getScriptTimeZone(), 'M/d HH:mm');
+  names.forEach(name => {
+    const prev = mtgPreviousWith_(props, name, meeting, scheduled, point).previous;
+    if (prev && prev.cutoff >= asOf.byName[name].at) {
+      throw new Error('使う時点（' + fmt(asOf.byName[name].at) + '）が、「' + name + '」の比べる時点（' + fmt(prev.cutoff) + '）より前です。' +
+        '使う時点は比べる時点より後を選んでください。');
+    }
+  });
+}
+
 /** その会議日の時点で作るときの確かめの文 */
 function mtgAsOfText_(asOf) {
   const at = Utilities.formatDate(new Date(asOf.at), Session.getScriptTimeZone(), 'M/d HH:mm');
+  if (asOf.chosen) {
+    return '選んだ時点で作ります：案件・数字・報告フラグは、' + MTG_OPTIONS.copyName + '「' + asOf.title + '」（' + at + '）の値、前回からの変化は' +
+      '比べる時点からその時刻までの変化を出します。時点コピーと会議日の記録は変えません（次の会議の起点はそのまま）。';
+  }
   return 'その会議日の時点で作ります：案件・数字・報告フラグは、その会議日の資料を作ったとき（' + at + '）の' + MTG_OPTIONS.copyName +
     (asOf.title ? '「' + asOf.title + '」' : '') + 'の値、前回からの変化はその時刻までの変更の記録から出します。' +
     '時点コピーと会議日の記録は変えません（次の会議の起点はそのまま）。' +
