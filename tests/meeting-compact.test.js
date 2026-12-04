@@ -1352,14 +1352,32 @@ test('計画に対する積み上げ（FY売上・salesPlanBy: orderMonth。既�
 });
 
 test('報告案件版のサマリーの表：今年度の売上（FY前半期＋後半期）の列は今の構成の売上（失注を除く）。合計は失注を除く売上の合計（2026/12/04）', () => {
-  const {g} = setup();
+  const {gas, g} = setup();
+  const gasOf = () => ({S: gas.get('MTG_SLIDE')});
   const s = summarize(g, '新FMT');
   const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
   const table = tableOf(slide);
   const fy = 'FY' + fiscalYear() + '\n売上';
-  assert.strictEqual(table.rows[0].cells[3].text, fy);
+  assert.strictEqual(table.rows[0].cells[6].text, fy, '今年度の売上はいちばん右の列');
   const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
   // A社（A）70・B社（B）30・C社（C → B）10・D社（C）売上なし・E社（失注）50 は数えない
-  assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[3].text), ['70', '40', '0', '110']);
-  assert.strictEqual(rowOf('創注').cells[3].text, '—', '案件の無い行は「—」');
+  assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[6].text), ['70', '40', '0', '110']);
+  assert.strictEqual(rowOf('創注').cells[6].text, '—', '案件の無い行は「—」');
+  // 上の段の5つ目の数字：今年度の売上合計（失注除く）と前回比。5つ並べるので、見出しの「・百万円」を省き、前回比は2段
+  const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
+  assert.deepStrictEqual(labels, ['案件数（失注除く）', '想定売上合計（失注除く）', '期待値合計（失注除く）', 'シナリオ見込額（失注除く）', 'FY' + fiscalYear() + '売上合計（失注除く）']);
+  const values = slide.elements.filter(el => el.role === 'tile-value').map(el => el.text);
+  assert.strictEqual(values[4], '110');
+  const sb = plain(s.salesBridge);
+  const subs = slide.elements.filter(el => el.role === 'tile-sub');
+  assert.strictEqual(subs[subs.length - 1].text, g.mtgVersus_(s).trim() + '\n' + g.mtgSigned_(sb.end - sb.start));
+  // どの数字も箱の中に収まる（大きな数字と前回比が重ならない）
+  const S = gasOf(g).S;
+  const tw = (S.w - 4 * 8) / 5;
+  subs.forEach(sub => {
+    const value = slide.elements[slide.elements.indexOf(sub) - 1];
+    const i = Math.floor((sub.x - S.x) / (tw + 8));
+    const x = S.x + i * (tw + 8);
+    assert.ok(value.x + S.padX / 2 >= x - 0.01 && sub.x + sub.w - S.padX / 2 <= x + tw + 0.01 && value.x + value.w - S.padX / 2 <= sub.x + S.padX / 2 + 0.01 && value.role === 'tile-value', (i + 1) + 'つ目の箱に入る');
+  });
 });

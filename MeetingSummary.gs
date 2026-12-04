@@ -5809,7 +5809,9 @@ function mtgSummarySlide_(s, options) {
   // 報告案件版（期待値の表で、現在の状態の表が無い）は、件数・期待値を今の構成（失注を除くすべての案件。s.composition）にし、
   // 前回比（件数・期待値）の列と合計の行を足す（足すと上の案件数・期待値合計とその前回比になる。2026/12/04）。会議サマリは2つの表で列をそろえるので今のまま
   const withDelta = !!opt.weighted && !withStates && !!s.composition;
-  const columns = mtgTableWidths_(withDelta ? [156, 40, 50, 50, 44, 58, S.w - 398] : [176, 52, 58, S.w - 286]);
+  // 列：今回のステータス・件数・期待値・前回比（件数・期待値）・変化のあった案件・今年度の売上（いちばん右）
+  const columns = mtgTableWidths_(withDelta ? [156, 40, 50, 44, 58, S.w - 398, 50] : [176, 52, 58, S.w - 286]);
+  const namesW = withDelta ? columns[5] : columns[3];
   const salesYear = withDelta ? s.composition.salesYear : null;
   // 今年度の売上の列（2026/12/04）：今の値（失注除く）。列が無いシートは灰色の「データなし」
   const salesCell = (cp, fill, size, bold) => (!salesYear ? mtgGapCell_({size, lines: 1, align: 'CENTER'}, G)
@@ -5828,12 +5830,12 @@ function mtgSummarySlide_(s, options) {
       if (withDelta) {
         const cp = s.composition[line.key] || {count: 0, value: 0};
         return mtgRow_(columns, [label, {text: cp.count + '件', size: lay.count, bold: true, color: c.greenDark, fill: c.white, align: 'CENTER'},
-          {text: cp.count ? mtgAmount_(cp.value) : '—', size: body, fill: c.white, align: 'END'}, salesCell(cp, c.white, body), dash('END'), dash('END'),
-          mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))], 0);
+          {text: cp.count ? mtgAmount_(cp.value) : '—', size: body, fill: c.white, align: 'END'}, dash('END'), dash('END'),
+          mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap)), salesCell(cp, c.white, body)], 0);
       }
       return mtgRow_(columns, [label, dash('CENTER'), dash('END')].concat([mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))]), 0);
     }
-    const names = {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, columns[columns.length - 1], lines, line.prefix, body)
+    const names = {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, namesW, lines, line.prefix, body)
         : line.empty || MTG_OPTIONS.noneText, size: body, lines, fill: c.white};
     if (withDelta) {
       const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
@@ -5846,10 +5848,10 @@ function mtgSummarySlide_(s, options) {
         line.total ? {text: line.label, size: body, bold: true, color: c.ink, fill} : label,
         {text: cp.count + '件', size: lay.count, bold: true, color: c.greenDark, fill, align: 'CENTER'},
         none ? dash('END') : num(mtgAmount_(cp.value)),
-        line.total ? salesCell({count: cp.count, sales: s.composition.salesTotal}, fill, body, true) : salesCell(cp, fill, body),
         lack.changes ? dash('END') : none ? dash('END') : num(mtgSigned_(dCount) + '件'),
         lack.changes ? dash('END') : none ? dash('END') : num(mtgSigned_(dValue)),
-        line.total ? {text: '', size: body, fill} : names
+        line.total ? {text: '', size: body, fill} : names,
+        line.total ? salesCell({count: cp.count, sales: s.composition.salesTotal}, fill, body, true) : salesCell(cp, fill, body)
       ], 0);
     }
     return mtgRow_(columns, [
@@ -5876,7 +5878,8 @@ function mtgSummarySlide_(s, options) {
   const lay = {th: 34, after: 10, headH: 16, headGap: 4, gap: 12, count: 10, body: S.bodySize};
   const build = () => {
     const head = mtgHeadRow_(columns, withDelta
-      ? ['今回のステータス', '件数', '期待値', 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '\n売上', deltaHead + '\n件数', deltaHead + '\n期待値', '変化のあった案件（期待値順。（）は変わったこと）']
+      ? ['今回のステータス', '件数', '期待値', deltaHead + '\n件数', deltaHead + '\n期待値', '変化のあった案件（期待値順。（）は変わったこと）',
+        'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '\n売上']
       : ['今回のステータス', '件数', opt.weighted ? '期待値' : '想定売上', '主な案件（' + (opt.weighted ? '期待値' : '想定売上') + '順。（）は変わったこと）'], lay.body);
     const rows = all.map(line => rowOf(line, 1, lay));
     return {head, rows, fixed: top + lay.th + lay.after + (withStates ? 2 : 1) * (lay.headH + lay.headGap) + (withStates ? lay.gap : 0) + head.h};
@@ -5924,10 +5927,41 @@ function mtgSummarySlide_(s, options) {
       : {label: '期待値合計（失注除く・百万円）', value: mtgAmount_(b.end), sub: versus(mtgSigned_(b.end - b.start))},
     opt.scenarioTile ? mtgScenarioTile_(s, vs) : {label: '入力内容の確認事項', value: k.alerts + '項目', sub: k.alerts ? k.alertDeals + '案件・責任者 ' + k.owners + '名' : ''}
   ];
-  const tw = (S.w - 3 * 8) / 4;
+  // 報告案件版（構成の表）は5つ目に今年度の売上合計（失注除く。FY前半期＋後半期の列。前回比は mtgSalesBridge_。2026/12/04）
+  if (withDelta) {
+    const sb = s.salesBridge;
+    const label = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上合計（失注除く）';
+    tiles.push(!s.composition.salesYear || !sb ? {label, value: G, gap: true}
+      : {label, value: mtgAmount_(sb.end), sub: versus(mtgSigned_(sb.end - sb.start))});
+  }
+  const five = tiles.length > 4;
+  const tw = (S.w - (tiles.length - 1) * 8) / tiles.length;
   const th = lay.th;
   tiles.forEach((t, i) => {
     const x = S.x + i * (tw + 8);
+    if (five) {
+      // 5つ並べるときは箱が狭いので、見出しの「・百万円」を省き（単位は出典の行にある）、前回比は大きな数字の右に2段（「11/20比」と増減）で書く
+      t.label = t.label.replace('・百万円', '');
+      el.push({type: 'box', x, y: top, w: tw, h: th, fill: t.gap ? c.gap : c.white, line: t.gap ? c.gapLine : c.frame, lineWeight: 0.75,
+        dash: !!t.gap, shape: 'RECTANGLE', role: t.gap ? 'gap' : undefined});
+      el.push(mtgBox_(x, top, tw, 14, mtgWrap_(t.label, tw, 8.5, 1)[0],
+        {size: 8.5, bold: true, color: c.white, fill: c.green, shape: 'RECTANGLE', align: 'CENTER', role: 'tile'}));
+      if (t.gap || !t.sub) {
+        el.push(mtgBox_(x, top + 14, tw, th - 14, t.value, {size: t.gap ? 11 : 15, bold: true, color: t.gap ? c.dark : c.greenDark, align: 'CENTER', role: 'tile-value',
+          spans: [{start: 0, end: t.value.length, size: t.gap ? 11 : 15, bold: true, color: t.gap ? c.dark : c.greenDark}]}));
+        return;
+      }
+      const cut = t.sub.lastIndexOf(' ');
+      const subText = cut > 0 ? t.sub.slice(0, cut) + '\n' + t.sub.slice(cut + 1) : t.sub;
+      const subSize = 7.5;
+      const vw = mtgTextWidth_(t.value, 15) * 1.04;   // 太字の分
+      const sw = Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize)));
+      const left = x + Math.max(0, (tw - vw - 5 - sw) / 2);
+      el.push(mtgBox_(left - S.padX / 2, top + 14, vw + S.padX, th - 14, t.value, {size: 15, bold: true, color: c.greenDark, role: 'tile-value',
+        spans: [{start: 0, end: t.value.length, size: 15, bold: true, color: c.greenDark}]}));
+      el.push(mtgBox_(left + vw + 5 - S.padX / 2, top + 14, sw + 2 + S.padX, th - 14, subText, {size: subSize, color: c.muted, role: 'tile-sub', lineSpacing: 90}));
+      return;
+    }
     const text = t.value + (t.sub ? '　' + t.sub : '');
     el.push({type: 'box', x, y: top, w: tw, h: th, fill: t.gap ? c.gap : c.white, line: t.gap ? c.gapLine : c.frame, lineWeight: 0.75,
       dash: !!t.gap, shape: 'RECTANGLE', role: t.gap ? 'gap' : undefined});
