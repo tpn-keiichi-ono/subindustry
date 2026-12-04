@@ -114,19 +114,22 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   // 表の金額の列は期待値（A社 70・C社 20）。4つ目の数字はシナリオ見込額（失注除く。A社 80）
   const table = summaryOf(slides).elements.find(el => el.type === 'table');
   assert.strictEqual(table.rows[0].cells[2].text, '期待値');
-  // 期待値の右に、前回の比べる時点からの増減（2026/12/04。初めての資料（直近14日間）は見出しが「増減」、前回の会議と比べれば「11/20比」）
-  assert.strictEqual(table.rows[0].cells[3].text, '増減');
-  assert.strictEqual(table.rows[0].cells[4].text, '主な案件（期待値順。（）は変わったこと）');
+  // 件数・期待値は今の構成（失注を除くすべての案件。変化の無い案件も数える）、その右に前回比の件数・期待値（前回のステータスのまとまりで数えた構成との差）。
+  // いちばん下に合計（上の案件数・期待値合計と前回比）。2026/12/04。初めての資料（直近14日間）は前回比の見出しが「増減」
+  assert.deepStrictEqual(table.rows[0].cells.map(cell => cell.text),
+    ['今回のステータス', '件数', '期待値', '増減\n件数', '増減\n期待値', '変化のあった案件（期待値順。（）は変わったこと）']);
   const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
-  assert.strictEqual(rowOf('B').cells[2].text, '70', 'B の行（A社）は期待値 70（想定売上は 100）');
-  assert.strictEqual(rowOf('B').cells[3].text, '+20', 'A社：C（50）→ B（70）');
-  // どの行の増減も足すと、期待値合計の前回比（失注・削除・新規も 0 として数える）
-  const deltas = table.rows.slice(1).map(r => r.cells[3].text).filter(t => t !== '—').map(t => Number(t.replace('±', '').replace('▲', '-').replace(/[+,]/g, '')));
-  assert.strictEqual(deltas.reduce((x, y) => x + y, 0), s.bridge.end - s.bridge.start);
+  const nums = label => rowOf(label).cells.slice(1, 5).map(cell => cell.text);
+  assert.deepStrictEqual(nums('B'), ['1件', '70', '+1件', '+70'], 'A社：C（50）→ B（70）。期待値 70（想定売上は 100）');
+  assert.deepStrictEqual(nums('C'), ['1件', '20', '▲1件', '▲50'], 'C社（20）は変化なしでも数える。前回は A社（50）もいた');
+  assert.deepStrictEqual(nums('D'), ['1件', '6', '±0件', '±0'], 'B社：変化なし');
+  assert.deepStrictEqual(nums('合計'), [s.bridge.endCount + '件', '96', '±0件', '+20']);
+  assert.deepStrictEqual([s.bridge.end, s.bridge.end - s.bridge.start], [96, 20], '合計の行は上の期待値合計と前回比');
   assert.ok(table.columns.reduce((x, y) => x + y, 0) <= gas.get('MTG_SLIDE').w + 0.01, '表がページの幅に入る');
+  assert.match(texts(summaryOf(slides)).find(t => /の動き/.test(t)), /^期待値の構成と/);
   const held = Object.assign({}, s, {first: false, previous: {date: '2026/11/20', cutoff: 1}});
   const versus = plain(g.mtgSummarySlide_(held, {states: false, weighted: true, scenarioTile: true}));
-  assert.strictEqual(versus.elements.find(el => el.type === 'table').rows[0].cells[3].text, g.mtgVersus_(held).trim(), '前回の会議と比べれば、見出しは数字の箱の前回比と同じ言い方');
+  assert.strictEqual(versus.elements.find(el => el.type === 'table').rows[0].cells[3].text, g.mtgVersus_(held).trim() + '\n件数', '前回の会議と比べれば、見出しは数字の箱の前回比と同じ言い方');
   // 前の版（会議サマリ）は2つの表で列をそろえるので、増減の列は足さない
   assert.strictEqual(plain(g.mtgSummarySlide_(s)).elements.find(el => el.type === 'table').rows[0].cells.length, 4);
   assert.ok(texts(summaryOf(slides)).some(t => t === 'シナリオ見込額（失注除く・百万円）'));
