@@ -5755,6 +5755,12 @@ function mtgSummarySlide_(s, options) {
   // 表の金額の列：想定売上（既定）か期待値（今の値。前回からの変化の行は weightedTo、削除した案件は 0）
   const amountOf = items => (opt.weighted ? items.reduce((sum, it) => sum + (('weightedTo' in it ? it.weightedTo : it.weighted) || 0), 0)
     : mtgSum_(items, 'amount'));
+  // 前回の比べる時点からの増減（2026/12/04）：その行の案件の、前回の値 → 今の値（期待値か想定売上。期待値合計・想定売上合計と同じく失注を除く：
+  // 前回・今が失注、行を削除した、前回は無かった案件は 0 として数える）。どの行も足すと、合計の前回比になる
+  const field = opt.weighted ? 'weighted' : 'amount';
+  const counts = v => v && !mtgExcludedStatus_(v.status);
+  const deltaOf = items => items.reduce((sum, it) => sum + (counts(it.deal) && !it.removed ? it.deal[field] || 0 : 0) -
+    (counts(it.base) ? it.base[field] || 0 : 0), 0);
   const o = MTG_OPTIONS;
   const c = o.colors;
   const S = MTG_SLIDE;
@@ -5777,7 +5783,9 @@ function mtgSummarySlide_(s, options) {
   // 表：案件の名前は1行から始め、ページに入る限り上の行から2行にする。入る分だけ並べ、残りは「他 N件」。件数は大きな緑の字。
   // 区分の名前のあとに小さな字の補足（停滞の定義）を付けられる（同じ行に入らなければ2行目に）
   // 1列目は、今回のステータスのまとまりの名前（「C 提案中・選定対応中・稟議対応中」）が1行に入る幅
-  const columns = mtgTableWidths_([176, 52, 58, S.w - 286]);
+  // 増減の列は、期待値の表（報告案件版。現在の状態の表が無い）だけ。会議サマリは2つの表で列をそろえるので足さない
+  const withDelta = !!opt.weighted && !withStates;
+  const columns = mtgTableWidths_(withDelta ? [176, 52, 58, 62, S.w - 348] : [176, 52, 58, S.w - 286]);
   const subSize = 7.5;
   const rowOf = (line, lines, lay) => {
     const body = lay.body;
@@ -5789,17 +5797,21 @@ function mtgSummarySlide_(s, options) {
         : {text: line.label + '\n' + line.sub, size: subSize, lines: 2, color: c.muted, fill: c.greenSoft, parts: [{bold: true, size: body, color: c.ink}, {}]};
     // 作れなかった行（記録・列が無い）：件数・想定売上は「—」、案件の欄は灰色の「データなし」と理由（理由を見出しに書く行は「データなし」だけ）
     if (line.gap) {
-      return mtgRow_(columns, [label, dash('CENTER'), dash('END'), mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))], 0);
+      return mtgRow_(columns, [label, dash('CENTER'), dash('END')].concat(withDelta ? [dash('END')] : [], [mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))]), 0);
     }
     return mtgRow_(columns, [
       label,
       {text: line.items.length + '件', size: lay.count, bold: true, color: c.greenDark, fill: c.white, align: 'CENTER'},
-      {text: line.items.length ? mtgAmount_(amountOf(line.items)) : '—', size: body, fill: c.white, align: 'END'},
-      {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, columns[3], lines, line.prefix, body)
+      {text: line.items.length ? mtgAmount_(amountOf(line.items)) : '—', size: body, fill: c.white, align: 'END'}
+    ].concat(withDelta ? [line.items.length ? {text: mtgSigned_(deltaOf(line.items)), size: body, fill: c.white, align: 'END'} : dash('END')] : [], [
+      {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, columns[columns.length - 1], lines, line.prefix, body)
         : line.empty || MTG_OPTIONS.noneText, size: body, lines, fill: c.white}
-    ], 0);
+    ]), 0);
   };
   const groups = mtgBreakdown_(s);
+  // 増減の列の見出し：前回比なら「11/20比」。列に入らない比べ方（「直近14日間」「10/17比（基準）」）は「増減」（比べた時点は表の見出しとリード文にある）
+  const versusWord = vs.trim().replace(/で$/, '');
+  const deltaHead = /比$/.test(versusWord) && mtgTextWidth_(versusWord, S.bodySize) <= 62 - S.cellPadX ? versusWord : '増減';
   // 金額の列が期待値なら、案件の名前も期待値の大きい順に
   const weightOf = it => ('weightedTo' in it ? it.weightedTo : it.weighted) || 0;
   if (opt.weighted) groups.moves.forEach(line => { line.items = line.items.slice().sort((a, b) => weightOf(b) - weightOf(a)); });
@@ -5810,8 +5822,8 @@ function mtgSummarySlide_(s, options) {
   // 見出し（「…の動き」「現在の状態」）と表の間（headGap）・上の表との間（gap）をあける（前の版は見出しが表に付いていて、境目が見づらかった。2026/11/04）
   const lay = {th: 34, after: 10, headH: 16, headGap: 4, gap: 12, count: 10, body: S.bodySize};
   const build = () => {
-    const head = mtgHeadRow_(columns, ['今回のステータス', '件数', opt.weighted ? '期待値' : '想定売上',
-      '主な案件（' + (opt.weighted ? '期待値' : '想定売上') + '順。（）は変わったこと）'], lay.body);
+    const head = mtgHeadRow_(columns, ['今回のステータス', '件数', opt.weighted ? '期待値' : '想定売上'].concat(withDelta ? [deltaHead] : [], [
+      '主な案件（' + (opt.weighted ? '期待値' : '想定売上') + '順。（）は変わったこと）']), lay.body);
     const rows = all.map(line => rowOf(line, 1, lay));
     return {head, rows, fixed: top + lay.th + lay.after + (withStates ? 2 : 1) * (lay.headH + lay.headGap) + (withStates ? lay.gap : 0) + head.h};
   };
