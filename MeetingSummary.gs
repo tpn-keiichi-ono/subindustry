@@ -4369,7 +4369,7 @@ function mtgSummarize_(ss, name, context) {
   // 期待値の増減（前回の時点で進行中だった案件の期待値 → 今の進行中の期待値）。進行中から外れた分・入った分も内訳にする
   const bridge = mtgBridge_(deals, byKey, changed, changes);
   // 期待値の構成（ステータスのまとまりごとの件数・期待値の、今と前回。報告案件版のサマリーの表。2026/12/04）
-  const composition = mtgComposition_(deals, byKey, changed, changes);
+  const composition = mtgComposition_(deals, byKey, changed, changes, table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgFiscalYearKey_(context.now) : null);
   // 今年度の売上の増減と、3年度分の売上の合計（統合版（報告用）の状況・計画進捗の右の列。MeetingCompact.gs）
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
     {year: mtgFiscalYearKey_(context.now), now: context.now, since, history, before: before && copy.table && copy.table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? before : null,
@@ -4915,18 +4915,21 @@ function mtgBridge_(deals, byKey, changed, changes) {
 
 /**
  * 期待値の構成（2026/12/04）：今のステータスのまとまり（mtgStatusGroups_ の key。確度 A〜創注と、それ以外の 'closed'）ごとの、
- * 失注を除く案件の件数・期待値の、今（count, value）と前回の比べる時点（startCount, startValue。前回のステータスのまとまりで数える）。
+ * 失注を除く案件の件数・期待値の、今（count, value）と前回の比べる時点（startCount, startValue。前回のステータスのまとまりで数える）と、
+ * 今の今年度の売上（sales。FY前半期＋後半期。year はその年度（'26'）で、列が無ければ null）。
  * 数え方は mtgBridge_ と同じ（前回は変化の base、行を削除した案件も前回に数える）なので、どのまとまりも足すと案件数・期待値合計とその前回の値になる。
- * {A: {count, value, startCount, startValue}, …, closed: {…}}
+ * {A: {count, value, sales, startCount, startValue}, …, closed: {…}, salesYear: '26'|null, salesTotal}
  */
-function mtgComposition_(deals, byKey, changed, changes) {
-  const out = {};
-  mtgStatusGroups_([]).forEach(gr => { out[gr.key] = {count: 0, value: 0, startCount: 0, startValue: 0}; });
+function mtgComposition_(deals, byKey, changed, changes, year) {
+  // 今年度の売上（FY前半期＋後半期の列。今の値だけ。列が無ければ year は null で、表は「データなし」）
+  const out = {salesYear: year || null, salesTotal: 0};
+  mtgStatusGroups_([]).forEach(gr => { out[gr.key] = {count: 0, value: 0, sales: 0, startCount: 0, startValue: 0}; });
+  const salesOf = d => (year ? [year + '前', year + '後'].reduce((t, k) => t + ((d.salesHalves || {})[k] || 0), 0) : 0);
   const groupOf = status => mtgStatusGroupOf_({statusTo: status});
   const inScope = status => !mtgExcludedStatus_(status);
   const addStart = (status, weighted) => { const g = out[groupOf(status)]; g.startCount++; g.startValue += weighted || 0; };
   deals.forEach(d => {
-    if (inScope(d.status)) { const g = out[groupOf(d.status)]; g.count++; g.value += d.weighted || 0; }
+    if (inScope(d.status)) { const g = out[groupOf(d.status)]; g.count++; g.value += d.weighted || 0; g.sales += salesOf(d); out.salesTotal += salesOf(d); }
     const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
     if (item) { if (item.base && inScope(item.base.status)) addStart(item.base.status, item.base.weighted); }
     else if (inScope(d.status)) addStart(d.status, d.weighted);
@@ -5806,7 +5809,11 @@ function mtgSummarySlide_(s, options) {
   // 報告案件版（期待値の表で、現在の状態の表が無い）は、件数・期待値を今の構成（失注を除くすべての案件。s.composition）にし、
   // 前回比（件数・期待値）の列と合計の行を足す（足すと上の案件数・期待値合計とその前回比になる。2026/12/04）。会議サマリは2つの表で列をそろえるので今のまま
   const withDelta = !!opt.weighted && !withStates && !!s.composition;
-  const columns = mtgTableWidths_(withDelta ? [176, 44, 54, 50, 58, S.w - 382] : [176, 52, 58, S.w - 286]);
+  const columns = mtgTableWidths_(withDelta ? [156, 40, 50, 50, 44, 58, S.w - 398] : [176, 52, 58, S.w - 286]);
+  const salesYear = withDelta ? s.composition.salesYear : null;
+  // 今年度の売上の列（2026/12/04）：今の値（失注除く）。列が無いシートは灰色の「データなし」
+  const salesCell = (cp, fill, size, bold) => (!salesYear ? mtgGapCell_({size, lines: 1, align: 'CENTER'}, G)
+    : Object.assign({text: cp.count ? mtgAmount_(cp.sales || 0) : '—', size, fill, align: 'END', bold: !!bold}, cp.count ? {} : {color: c.muted}));
   const subSize = 7.5;
   const rowOf = (line, lines, lay) => {
     const body = lay.body;
@@ -5821,7 +5828,7 @@ function mtgSummarySlide_(s, options) {
       if (withDelta) {
         const cp = s.composition[line.key] || {count: 0, value: 0};
         return mtgRow_(columns, [label, {text: cp.count + '件', size: lay.count, bold: true, color: c.greenDark, fill: c.white, align: 'CENTER'},
-          {text: cp.count ? mtgAmount_(cp.value) : '—', size: body, fill: c.white, align: 'END'}, dash('END'), dash('END'),
+          {text: cp.count ? mtgAmount_(cp.value) : '—', size: body, fill: c.white, align: 'END'}, salesCell(cp, c.white, body), dash('END'), dash('END'),
           mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))], 0);
       }
       return mtgRow_(columns, [label, dash('CENTER'), dash('END')].concat([mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))]), 0);
@@ -5839,6 +5846,7 @@ function mtgSummarySlide_(s, options) {
         line.total ? {text: line.label, size: body, bold: true, color: c.ink, fill} : label,
         {text: cp.count + '件', size: lay.count, bold: true, color: c.greenDark, fill, align: 'CENTER'},
         none ? dash('END') : num(mtgAmount_(cp.value)),
+        line.total ? salesCell({count: cp.count, sales: s.composition.salesTotal}, fill, body, true) : salesCell(cp, fill, body),
         lack.changes ? dash('END') : none ? dash('END') : num(mtgSigned_(dCount) + '件'),
         lack.changes ? dash('END') : none ? dash('END') : num(mtgSigned_(dValue)),
         line.total ? {text: '', size: body, fill} : names
@@ -5854,7 +5862,7 @@ function mtgSummarySlide_(s, options) {
   const groups = mtgBreakdown_(s);
   // 前回比の列の見出し（2段の上）：前回比なら「11/20比」。列に入らない比べ方（「直近14日間」「10/17比（基準）」）は「増減」（比べた時点は表の見出しとリード文にある）
   const versusWord = vs.trim().replace(/で$/, '');
-  const deltaHead = /比$/.test(versusWord) && mtgTextWidth_(versusWord, S.bodySize) <= 50 - S.cellPadX ? versusWord : '増減';
+  const deltaHead = /比$/.test(versusWord) && mtgTextWidth_(versusWord, S.bodySize) <= 44 - S.cellPadX ? versusWord : '増減';
   // 金額の列が期待値なら、案件の名前も期待値の大きい順に
   const weightOf = it => ('weightedTo' in it ? it.weightedTo : it.weighted) || 0;
   if (opt.weighted) groups.moves.forEach(line => { line.items = line.items.slice().sort((a, b) => weightOf(b) - weightOf(a)); });
@@ -5868,7 +5876,7 @@ function mtgSummarySlide_(s, options) {
   const lay = {th: 34, after: 10, headH: 16, headGap: 4, gap: 12, count: 10, body: S.bodySize};
   const build = () => {
     const head = mtgHeadRow_(columns, withDelta
-      ? ['今回のステータス', '件数', '期待値', deltaHead + '\n件数', deltaHead + '\n期待値', '変化のあった案件（期待値順。（）は変わったこと）']
+      ? ['今回のステータス', '件数', '期待値', 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '\n売上', deltaHead + '\n件数', deltaHead + '\n期待値', '変化のあった案件（期待値順。（）は変わったこと）']
       : ['今回のステータス', '件数', opt.weighted ? '期待値' : '想定売上', '主な案件（' + (opt.weighted ? '期待値' : '想定売上') + '順。（）は変わったこと）'], lay.body);
     const rows = all.map(line => rowOf(line, 1, lay));
     return {head, rows, fixed: top + lay.th + lay.after + (withStates ? 2 : 1) * (lay.headH + lay.headGap) + (withStates ? lay.gap : 0) + head.h};

@@ -1350,3 +1350,16 @@ test('計画に対する積み上げ（FY売上・salesPlanBy: orderMonth。既�
   // 今年度の売上が無い案件（D社・G社）は数えない（積み上げに含まない案件は、失注の E社 1件だけ）
   assert.strictEqual(merged.undated.count + merged.before.count + merged.after.count + merged.excluded.count, 1);
 });
+
+test('報告案件版のサマリーの表：今年度の売上（FY前半期＋後半期）の列は今の構成の売上（失注を除く）。合計は失注を除く売上の合計（2026/12/04）', () => {
+  const {g} = setup();
+  const s = summarize(g, '新FMT');
+  const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
+  const table = tableOf(slide);
+  const fy = 'FY' + fiscalYear() + '\n売上';
+  assert.strictEqual(table.rows[0].cells[3].text, fy);
+  const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
+  // A社（A）70・B社（B）30・C社（C → B）10・D社（C）売上なし・E社（失注）50 は数えない
+  assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[3].text), ['70', '40', '0', '110']);
+  assert.strictEqual(rowOf('創注').cells[3].text, '—', '案件の無い行は「—」');
+});
