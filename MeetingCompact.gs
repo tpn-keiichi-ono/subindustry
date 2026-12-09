@@ -729,10 +729,10 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
     return pages;
   };
   // 1ページに入る並べ方を、ゆったりしたものから順に試す（字は 7pt より小さくしない）。どれも入らなければ、いちばん詰めたもの
-  // 行の高さは字の 1.4 倍より詰めない（スライドで重なる）。1ページに入るまで字を小さくする（5pt まで。2026/12/09：1枚に収める）。
+  // 行の高さは字の 1.4 倍より詰めない（スライドで重なる）。1ページに入るまで字を小さくする（4pt まで。2026/12/09：1枚に収める）。
   // それでも入らなければ、いちばん小さい字のまま次のページに続ける
-  const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4], [3, 6, 1.4], [3, 5.5, 1.4], [3, 5, 1.4]];
-  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 5, 1.4);
+  const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4], [3, 6, 1.4], [3, 5.5, 1.4], [3, 5, 1.4], [3, 4.5, 1.4], [3, 4, 1.4]];
+  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 4, 1.4);
   const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);

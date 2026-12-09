@@ -1446,8 +1446,10 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、1�
   assert.strictEqual(heat.length, 1, '1枚');
   assert.strictEqual([].concat.apply([], heat.map(sl => sl.elements.filter(e => e.role === 'heat-cell'))).length, 88, 'すべてのシナリオを出す');
   heat.forEach(sl => assert.ok(sl.elements.some(e => e.role === 'heat-cell'), '空のページは無い'));
+  // 棒グラフ：実データ（87シナリオ・名前は 30字ほど）の規模なら1枚（字を小さくする）。もっと長い名前ばかりなら、いちばん小さい字のまま次のページに続ける
+  const usual = big.map(x => Object.assign({}, x, {scenarioOptions: x.scenarioOptions.map(t => t.replace(/：\n.*$/, '：組合員の本音を起点とした商品開発'))}));
+  assert.strictEqual(plain(g.mtgCompactScenarioBoardSlide_(usual)).length, 1, '1枚');
   const bar = plain(g.mtgCompactScenarioBoardSlide_(big));
-  assert.strictEqual(bar.length, 1, '1枚');
   assert.strictEqual([].concat.apply([], bar.map(sl => sl.elements.filter(e => e.role === 'board-no'))).length, 88);
   bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.bottom + 0.01, sl.title + '：' + (e.role || e.type))));
 });
