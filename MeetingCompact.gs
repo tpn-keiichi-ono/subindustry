@@ -653,6 +653,14 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   const mix = (a, b, t) => '#' + hex(a).map((v, k) => Math.round(v + (hex(b)[k] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
   const heatOf = v => mix('#EEF6E8', c.greenDark, Math.sqrt(Math.min(1, v / max)));
   const darkOf = v => heat && v > 0 && Math.sqrt(v / max) > 0.65;   // 濃い行だけ白い字（中ほどの濃さは黒い字のほうが読める）
+  const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
+    .sort((a, b) => valueOf(b.no) - valueOf(a.no));
+  const all = groups.reduce((t, gr) => t + gr.items.length, 0);
+  // リード文は1行（細かい説明は書かない）
+  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。' +
+    (heat ? '色が濃いほど A＋B の ' + fy + '売上が大きい。右は前回比。' : '棒と数字は A＋B の ' + fy + '売上、右は前回比。');
+  // 表はリード文（1行）のすぐ下から始める（縦を広く使う。2026/12/09）
+  const leadBottom = Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h));
   // 並べ方を作る（列の数・字の大きさを変えて試し、1ページに入るものを使う。どれも入らなければ 2列・7.5pt で次のページに続ける）
   const layout = (cols, size, rowFactor) => {
     const colGap = cols > 2 ? 10 : 18;
@@ -677,7 +685,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       });
       return {gr, rows};
     });
-    const top = S.top - 12;   // リード文は1行なので、表を少し上から始める（1枚に収める）
+    const top = Math.min(S.top - 4, leadBottom + 4);
     const bottom = S.bottom;
     const pages = [];
     let el = null;
@@ -743,12 +751,6 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   // それでも入らなければ、いちばん小さい字のまま次のページに続ける
   const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4], [3, 6, 1.4], [3, 5.5, 1.4], [3, 5, 1.4], [3, 4.5, 1.4], [3, 4, 1.4]];
   const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 4, 1.4);
-  const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
-    .sort((a, b) => valueOf(b.no) - valueOf(a.no));
-  const all = groups.reduce((t, gr) => t + gr.items.length, 0);
-  // リード文は1行（細かい説明は書かない）
-  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。' +
-    (heat ? '色が濃いほど A＋B の ' + fy + '売上が大きい。右は前回比。' : '棒と数字は A＋B の ' + fy + '売上、右は前回比。');
   const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
   return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
 }
@@ -802,6 +804,14 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   const fillOf = v => (v > 0 ? mix(light, c.greenDark, max > 0 ? Math.sqrt(v / max) : 0) : c.white);
   const groupFill = '#E7E7E7';
   const darkOf = v => v > 0 && max > 0 && Math.sqrt(v / max) > 0.5;
+  const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
+    .sort((a, b) => valueOf(b.no) - valueOf(a.no));
+  const all = groups.reduce((t, gr) => t + gr.items.length, 0);
+  // リード文は1行（細かい説明は書かない）
+  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。色が濃いほど A＋B の ' + fy + '売上が大きい。';
+  // マスはリード文（1行）のすぐ下から始め、凡例はリード文の行の右に置く（縦を広く使う。2026/12/09）
+  const leadBox = mtgLead_(lead)[0];
+  const leadBottom = leadBox.y + leadBox.h;
   // 並べ方：1行のマスの数は、いちばん多いサブインダストリーの数（10 まで。多ければ折り返す）
   const most = Math.max.apply(null, groups.map(gr => gr.items.length));   // マスの幅はどのページも同じ
   const per = Math.min(most, 10);
@@ -809,17 +819,18 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   const build = (part, minSize, force) => {
     const lines = part.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
     const nameW = 98;
-    const gapX = 3;
-    const gapY = 2;
+    const gapX = 4;
+    const gapY = 3;
+    const pad = 2.5;   // マスの内側の余白（字をマスの端に付けない）
     // 凡例はリード文の行の右に置き（リード文は1行で短い）、マスの高さを取る
     const legendH = 0;
-    const top = S.top - 12 + legendH;   // リード文は1行なので、マスを少し上から始める
+    const top = Math.min(S.top - 4, leadBottom + 4) + legendH;
     const rowH = Math.min(48, (S.bottom - top - gapY * (part.length - 1)) / lines);
     const cellW = (S.w - nameW - 4 - gapX * (per - 1)) / per;
     const el = [];
     // 凡例：色の濃さ（0・最大）と前回比
     const lx = S.x + S.w - 250;
-    const ly = S.top - 41;   // 凡例はリード文の行の右（リード文は短い）
+    const ly = leadBox.y + leadBox.h / 2 - 4;   // 凡例はリード文の行の右（リード文は短い）
     el.push(mtgBox_(lx - P / 2, ly - 3, 120 + P, 14, 'A＋B の ' + fy + '売上（百万円）', {size: 7.5, color: c.sub, align: 'END', role: 'legend'}));
     [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => {
       el.push({type: 'box', x: lx + 124 + i * 14, y: ly, w: 13, h: 8, fill: i ? mix(light, c.greenDark, Math.sqrt(t)) : c.white,
@@ -827,12 +838,12 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     });
     el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
     // シナリオの名前の字：どのマスでも全文が入る大きさ（7pt から minSize まで。ページの中のマスは同じ大きさ）
-    const headLineH = 9;
+    const headLineH = 9.5;   // 1行目（No・金額）の高さ
     const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
     // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
-    const nameRoom = cellW + P - 3;   // マスの左右に 1.5pt ずつあける
+    const nameRoom = cellW - pad * 2 + P;   // 文字の箱の幅（マスの内側の余白を除く。箱の左右の余白 P の分は広げる）
     // 名前の行の高さは字の 1.15 倍（行の間を 90% に詰めている）で見積もる
-    const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.15 <= rowH - 1 - headLineH));
+    const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.15 <= rowH - gapY - pad * 2 - headLineH));
     let nameSize = 7;
     while (nameSize > minSize && !nameFits(nameSize)) nameSize -= 0.5;
     if (!nameFits(nameSize) && !force) return null;
@@ -867,18 +878,23 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         const ink = dark ? c.white : v > 0 ? c.ink : c.muted;
         const delta = Math.round(a.sure) - Math.round(a.surePrev);
         const deltaText = delta ? mtgSigned_(delta) : '';
-        // マスの1行目は シナリオNo・A＋B の金額・前回比、その下に名前の全文（「…」で切らない）
+        // マスの中：1行目の左に シナリオNo と前回比（小さく）、右に A＋B の金額（大きく。右寄せ）。その下に名前の全文（「…」で切らない）。
+        // 1行目は箱を分けて折り返さない。字はどれも上揃えで、マスの内側に余白（pad）をとる（2026/12/09：字が詰まって見づらかった）
         const value = v > 0 ? mtgAmount_(Math.round(v)) : '—';
-        const headLine = it.no + '　' + value + (deltaText ? '　' + deltaText : '');
-        const text = headLine + '\n' + mtgWrap_(it.name, nameRoom, nameSize, 9).join('\n');
-        const valueStart = it.no.length + 1;
-        el.push({type: 'box', x, y: cy, w: cellW, h: rowH - 1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
+        const left = it.no + (deltaText ? ' ' + deltaText : '');
+        // 金額が左の文字とぶつかるなら、金額の字を小さくする
+        let valueSize = v > 0 ? 9 : 6.5;
+        while (valueSize > 7 && mtgTextWidth_(left, 6) * 1.08 + mtgTextWidth_(value, valueSize) * 1.08 + 2 > cellW - pad * 2) valueSize -= 0.5;
+        const h1 = rowH - gapY;
+        const textX = x + pad - P / 2;
+        const textY = cy + pad - topInset;   // 上揃えの箱の上の余白（topInset）の分だけ上に出す（箱は透明）
+        el.push({type: 'box', x, y: cy, w: cellW, h: h1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
           shape: 'RECTANGLE', role: 'heat-fill'});
-        // 文字は上揃え（どのマスも1行目の位置をそろえる）。上揃えの箱は上に余白（topInset）が付くので、その分だけ箱を上に出す（箱は透明）
-        el.push(mtgBox_(x - P / 2 + 1.5, cy - topInset + 2, nameRoom, rowH - 1 + topInset - 2, text, {size: nameSize, color: ink, role: 'heat-cell', lineSpacing: 90, valign: 'TOP',
-          spans: [{start: 0, end: it.no.length, size: 6.5, bold: true},
-            {start: valueStart, end: valueStart + value.length, size: v > 0 ? 8 : 6.5, bold: v > 0},
-            {start: valueStart + value.length, end: headLine.length, size: 6.5, bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}]}));
+        el.push(mtgBox_(textX, textY + 1.5, nameRoom, headLineH + topInset, left, {size: 6, bold: true, color: ink, valign: 'TOP', role: 'heat-no',
+          spans: deltaText ? [{start: it.no.length + 1, end: left.length, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}] : undefined}));
+        el.push(mtgBox_(textX, textY, nameRoom, headLineH + topInset, value, {size: valueSize, bold: v > 0, color: ink, align: 'END', valign: 'TOP', role: 'heat-value'}));
+        el.push(mtgBox_(textX, textY + headLineH, nameRoom, h1 - pad - headLineH + topInset - pad, mtgWrap_(it.name, nameRoom, nameSize, 9).join('\n'),
+          {size: nameSize, color: ink, valign: 'TOP', lineSpacing: 90, role: 'heat-cell'}));
       });
       y += h + gapY;
     });
@@ -908,11 +924,6 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     if (built.every(Boolean)) pages = built;
   }
   if (!pages) pages = split(3).map(part => build(part, 5.5, true));
-  const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
-    .sort((a, b) => valueOf(b.no) - valueOf(a.no));
-  const all = groups.reduce((t, gr) => t + gr.items.length, 0);
-  // リード文は1行（細かい説明は書かない）
-  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。色が濃いほど A＋B の ' + fy + '売上が大きい。';
   const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
   return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
 }

@@ -1422,7 +1422,10 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   assert.strictEqual(heat.length, 1);
   assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '01 新FMT\n80　+10');
   const cells = heat[0].elements.filter(e => e.role === 'heat-cell');
-  assert.deepStrictEqual(cells.map(e => e.text), ['01-01　45　+10\n顧客情報活用パッケージ', '01-02　—\n店舗オペレーション効率化', '01-03　35\n生成AI 活用']);
+  // 1行目は箱を分ける：左に No と前回比、右に金額（右寄せ）。その下に名前
+  assert.deepStrictEqual(cells.map(e => e.text), ['顧客情報活用パッケージ', '店舗オペレーション効率化', '生成AI 活用']);
+  assert.deepStrictEqual(heat[0].elements.filter(e => e.role === 'heat-no').map(e => e.text), ['01-01 +10', '01-02', '01-03']);
+  assert.deepStrictEqual(heat[0].elements.filter(e => e.role === 'heat-value').map(e => [e.text, e.align]), [['45', 'END'], ['—', 'END'], ['35', 'END']]);
   assert.ok(cells.every(e => e.valign === 'TOP'), '上揃え');
   const fills = heat[0].elements.filter(e => e.role === 'heat-fill').map(e => e.fill);
   assert.strictEqual(fills[1], gas.get('MTG_OPTIONS').colors.white);
