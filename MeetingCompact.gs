@@ -595,6 +595,103 @@ function mtgCompactHeadRow_(columns, labels) {
 }
 
 /**
+ * 「RXシナリオの状況（A＋B）」（2026/12/09。試作）：すべての RXシナリオを1枚に並べ、確度 A＋B の想定売上（按分。mtgScenarioSure_）の大きさを
+ * 色の濃さで見せる。行はサブインダストリー（シナリオNo の上2桁の順）、行の中はシナリオNo の順。マスには シナリオNo・名前・A＋B の想定売上・前回比。
+ * A＋B の無いシナリオは灰色。シナリオが多い行は折り返す。summaries は中身か、その一部（mtgCombinedLite_）。options は mtgCompactScenarioSlides_ と同じ
+ */
+function mtgCompactScenarioBoardSlide_(summaries, options) {
+  const o = MTG_OPTIONS;
+  const S = MTG_SLIDE;
+  const c = o.colors;
+  const P = S.padX;
+  const sources = options || summaries;
+  const groups = sources.filter(x => x.scenarioColumn).map((x, i) => {
+    const items = (x.scenarioOptions || []).map(mtgCompactScenarioItem_);
+    const counts = {};
+    items.forEach(it => { const pre = it.no.slice(0, 2); if (/^\d{2}$/.test(pre)) counts[pre] = (counts[pre] || 0) + 1; });
+    const pre = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
+    return {pre, name: x.name, items, order: i};
+  }).filter(gr => gr.items.length);
+  if (!groups.length) return [];
+  groups.sort((a, b) => (a.pre && b.pre ? a.pre.localeCompare(b.pre) : a.pre ? -1 : b.pre ? 1 : 0) || (a.order - b.order));
+  // シナリオごとの A＋B（シートをまたいで同じ No があれば足す）
+  const sure = {};
+  summaries.forEach(x => {
+    const t = x.scenarioSure || {};
+    Object.keys(t).forEach(no => {
+      const a = sure[no] || (sure[no] = {sure: 0, sureCount: 0, other: 0, surePrev: 0});
+      ['sure', 'sureCount', 'other', 'surePrev'].forEach(k => { a[k] += t[no][k] || 0; });
+    });
+  });
+  const valueOf = no => (sure[no] ? sure[no].sure : 0);
+  const max = Math.max.apply(null, [0].concat(groups.reduce((all, gr) => all.concat(gr.items.map(it => valueOf(it.no))), [])));
+  // 色：A＋B が無ければ灰色、あれば薄い緑から濃い緑へ（大きさの割合。√ で小さい値も見分けられるように）
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const light = '#EEF6E8';
+  const fillOf = v => (v > 0 ? mix(light, c.greenDark, max > 0 ? Math.sqrt(v / max) : 0) : c.gap);
+  const darkOf = v => v > 0 && max > 0 && Math.sqrt(v / max) > 0.5;
+  // 並べ方：1行のマスの数は、いちばん多いサブインダストリーの数（10 まで。多ければ折り返す）
+  const most = Math.max.apply(null, groups.map(gr => gr.items.length));
+  const per = Math.min(most, 10);
+  const lines = groups.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
+  const nameW = 92;
+  const gapX = 3;
+  const gapY = 3;
+  const legendH = 16;
+  const top = S.top - 2 + legendH;
+  const rowH = Math.min(34, (S.bottom - top - gapY * (groups.length - 1)) / lines);
+  const cellW = (S.w - nameW - 4 - gapX * (per - 1)) / per;
+  const el = [];
+  // 凡例：色の濃さ（0・最大）と前回比
+  const lx = S.x + S.w - 250;
+  el.push(mtgBox_(lx - P / 2, S.top - 4, 120 + P, 14, 'A＋B の想定売上（百万円）', {size: 7.5, color: c.sub, align: 'END', role: 'legend'}));
+  [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => {
+    el.push({type: 'box', x: lx + 124 + i * 14, y: S.top - 1, w: 13, h: 8, fill: i ? mix(light, c.greenDark, Math.sqrt(t)) : c.gap, shape: 'RECTANGLE', role: 'legend'});
+  });
+  el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, S.top - 4, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
+  let y = top;
+  groups.forEach(gr => {
+    const rows = Math.ceil(gr.items.length / per);
+    const h = rowH * rows;
+    // サブインダストリーの名前（行の左）と、その A＋B の合計
+    const total = gr.items.reduce((t, it) => t + valueOf(it.no), 0);
+    el.push({type: 'box', x: S.x, y, w: nameW, h: h - 1, fill: c.greenSoft, shape: 'RECTANGLE', role: 'board-group'});
+    // 名前は1行に入る大きさ（7.5pt から 6pt まで）
+    const label = (gr.pre ? gr.pre + '　' : '') + gr.name;
+    let size = 7.5;
+    while (mtgTextWidth_(label, size) * 1.04 > nameW - P && size > 6) size -= 0.5;
+    el.push(mtgBox_(S.x, y, nameW, h - 1, mtgWrap_(label, nameW, size, 1)[0] + '\nA＋B ' + mtgAmount_(Math.round(total)),
+      {size: 6.5, color: c.sub, role: 'board-group', parts: [{size, bold: true, color: c.ink}, {}]}));
+    gr.items.forEach((it, k) => {
+      const x = S.x + nameW + 4 + (k % per) * (cellW + gapX);
+      const cy = y + Math.floor(k / per) * rowH;
+      const a = sure[it.no] || {sure: 0, sureCount: 0, surePrev: 0};
+      const v = a.sure;
+      const dark = darkOf(v);
+      const ink = dark ? c.white : v > 0 ? c.ink : c.muted;
+      const delta = Math.round(a.sure) - Math.round(a.surePrev);
+      const deltaText = delta ? mtgSigned_(delta) : '';
+      const head = it.no + '　' + mtgWrap_(it.name, cellW - 2 + P - mtgTextWidth_(it.no + '　', 6), 6, 1)[0];
+      const value = v > 0 ? mtgAmount_(Math.round(v)) : '—';
+      const text = head + '\n' + value + (deltaText ? '　' + deltaText : '');
+      el.push(mtgBox_(x, cy, cellW, rowH - 1, text, {size: 6, color: ink, fill: fillOf(v), shape: 'RECTANGLE', role: 'board-cell', lineSpacing: 95,
+        spans: [{start: 0, end: it.no.length, bold: true},
+          {start: head.length + 1, end: head.length + 1 + value.length, size: v > 0 ? 10 : 8, bold: v > 0},
+          {start: head.length + 1 + value.length, end: text.length, size: 6.5, bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}]}));
+    });
+    y += h + gapY;
+  });
+  const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
+    .sort((a, b) => valueOf(b.no) - valueOf(a.no));
+  const all = groups.reduce((t, gr) => t + gr.items.length, 0);
+  const lead = 'RXシナリオ ' + all + '件のうち、A＋B（確度 A・B）の案件があるのは ' + ranked.length + '件。' +
+    (ranked.length ? '大きいのは ' + ranked.slice(0, 3).map(it => it.no).join('・') + '。' : '') +
+    '\n色が濃いほど A＋B の想定売上が大きい（複数のシナリオを選んだ案件は按分）。右の数字は前回比。';
+  return [{title: 'RXシナリオの状況（A＋B）', lead, elements: el}];
+}
+
+/**
  * 変化のあった案件のページに載る案件（その他の項目のみの更新を除く）で選ばれているシナリオの数 {シナリオNo: 件数}（Appendix の RXシナリオ一覧）
  */
 function mtgCompactScenarioUsed_(s) {

@@ -4369,6 +4369,8 @@ function mtgSummarize_(ss, name, context) {
   // 期待値の増減（前回の時点で進行中だった案件の期待値 → 今の進行中の期待値）。進行中から外れた分・入った分も内訳にする
   const bridge = mtgBridge_(deals, byKey, changed, changes);
   // 期待値の構成（ステータスのまとまりごとの件数・期待値の、今と前回。報告案件版のサマリーの表。2026/12/04）
+  // シナリオごとの確度 A＋B の想定売上（統合版（報告用）の「RXシナリオの状況」。2026/12/09）
+  const scenarioSure = table.has.scenario ? mtgScenarioSure_(deals, byKey, changed, changes) : null;
   const composition = mtgComposition_(deals, byKey, changed, changes, table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgFiscalYearKey_(context.now) : null);
   // 今年度の売上の増減と、3年度分の売上の合計（統合版（報告用）の状況・計画進捗の右の列。MeetingCompact.gs）
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
@@ -4502,6 +4504,7 @@ function mtgSummarize_(ss, name, context) {
     alertGaps: gaps.alerts,
     bridge,
     composition,
+    scenarioSure,
     salesBridge,
     stages: mtgStages_(deals, table.statusOrder),
     quarters: mtgQuarters_(counted, context.now),
@@ -4910,6 +4913,43 @@ function mtgBridge_(deals, byKey, changed, changes) {
     add(c, inScope(c.base.status), c.base.weighted || 0, c.base.amount || 0, false, 0, 0);
   });
   out.steps = MTG_BRIDGE.map(b => steps[b.key]);
+  return out;
+}
+
+/**
+ * シナリオごとの確度 A＋B（MTG_OPTIONS.compact.sureRanks）の想定売上（2026/12/09。統合版（報告用）の「RXシナリオの状況」）。
+ * 失注を除く案件を、選んだシナリオ（シナリオNo。mtgScenarioNumber_）で按分する（複数選んだ案件は等分）。
+ * 今（sure: A＋B の想定売上・sureCount: A＋B の案件数（按分しない）・other: それ以外の確度の想定売上）と、
+ * 前回の比べる時点の A＋B（surePrev。前回のステータス・想定売上で数える。シナリオは今の選び方。行を削除した案件は削除の記録の選び方）。
+ * {シナリオNo: {sure, sureCount, other, surePrev}}
+ */
+function mtgScenarioSure_(deals, byKey, changed, changes) {
+  const sureRanks = (MTG_OPTIONS.compact && MTG_OPTIONS.compact.sureRanks) || ['A', 'B'];
+  const isSure = status => sureRanks.indexOf(mtgPlanRank_(status)) >= 0;
+  const inScope = status => !mtgExcludedStatus_(status);
+  const out = {};
+  const at = no => out[no] || (out[no] = {sure: 0, sureCount: 0, other: 0, surePrev: 0});
+  const nos = list => (list || []).map(mtgScenarioNumber_).filter((no, i, all) => no && all.indexOf(no) === i);
+  deals.forEach(d => {
+    const list = nos(d.scenarios);
+    if (!list.length) return;
+    const share = 1 / list.length;
+    if (inScope(d.status)) {
+      list.forEach(no => {
+        const t = at(no);
+        if (isSure(d.status)) { t.sure += (d.amount || 0) * share; t.sureCount++; } else t.other += (d.amount || 0) * share;
+      });
+    }
+    const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
+    const was = item ? item.base : {status: d.status, amount: d.amount};
+    if (was && inScope(was.status) && isSure(was.status)) list.forEach(no => { at(no).surePrev += (was.amount || 0) * share; });
+  });
+  changes.filter(ch => ch.removed).forEach(ch => {
+    const list = nos(ch.scenarios);
+    if (list.length && ch.base && inScope(ch.base.status) && isSure(ch.base.status)) {
+      list.forEach(no => { at(no).surePrev += (ch.base.amount || 0) / list.length; });
+    }
+  });
   return out;
 }
 
@@ -5440,6 +5480,7 @@ function mtgCombinedLite_(s) {
     planSalesByMonth: s.planSalesByMonth || null, salesOutlook: s.salesOutlook || null,
     // RXシナリオ一覧（統合版（報告用））：シナリオ構成の列があるか・プルダウンの選択肢・変化のあった案件で選ばれているシナリオの数
     scenarioColumn: !!s.scenarioColumn, scenarioOptions: s.scenarioOptions || [], scenarioUsed: s.changes ? mtgCompactScenarioUsed_(s) : null,
+    scenarioSure: s.scenarioSure || null,   // シナリオごとの A＋B の想定売上（RXシナリオの状況。mtgScenarioSure_）
     changedNow: s.changes ? mtgCompactChangedNow_(s) : null,   // 変化のある案件のうち今ある案件（統合版（報告用）の状況のページ）
     previous: prev ? {date: prev.date, cutoff: prev.cutoff, baseline: !!prev.baseline, chosen: !!prev.chosen} : null}));
 }
