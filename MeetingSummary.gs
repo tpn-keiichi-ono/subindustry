@@ -163,6 +163,9 @@ const MTG_OPTIONS = {
     // 変化のあった案件のページの前（RXシナリオ一覧の前）に「RXシナリオの状況（FY26売上・A＋B）」を入れる（2026/12/09）。
     // 'bar'：棒グラフの形（mtgCompactScenarioBoardSlide_）・'heat'：マス目のヒートマップ（mtgCompactScenarioHeatGridSlide_）。並べた順に入れる。[] なら入れない
     scenarioStatus: ['bar', 'heat'],
+    // RXシナリオの状況に載せない選択肢（正規表現。NFKC にした名前に当てる）：各シートのプルダウンにある共通のシナリオ（「共通シナリオ：MK 07 …」）。
+    // 載せないシナリオの金額は数えない（複数選んだ案件は按分したうえで、その分を除く）。'' なら全部載せる（2026/12/09）
+    scenarioStatusSkip: '^共通シナリオ',
     // 表の文字が折り返さないかの見積もりの余裕（列の幅から余白を引いた幅のうち、本文は bodyFit・太字の見出しは headFit まで。mtgCompactLineFits_。
     // Google スライドの字は見積もりより広く、ぎりぎりだと「FY26売 / 上」のように折り返したため。2026/11/16）
     bodyFit: 0.92,

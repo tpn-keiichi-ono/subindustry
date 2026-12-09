@@ -1437,11 +1437,11 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
 test('RXシナリオの状況：シナリオが多く名前が長くても、1枚に収める（字を小さくする）・空のページにしない。選択肢の中の改行は空白にする', () => {
   const {gas, g} = setup();
   const S = gas.get('MTG_SLIDE');
-  const long = '共通シナリオ：\n組合員の本音を起点とした商品開発・組合員獲得手法の変革';
+  const long = '組合員向け施策：\n組合員の本音を起点とした商品開発・組合員獲得手法の変革';
   const big = Array.from({length: 11}, (_, i) => ({name: 'S' + i, scenarioColumn: true, scenarioUsed: {}, salesBridge: {year: '26'},
     scenarioOptions: Array.from({length: 8}, (__, j) => String(i + 1).padStart(2, '0') + '-0' + (j + 1) + '.' + long),
     scenarioSure: {[String(i + 1).padStart(2, '0') + '-01']: {sure: 10 + i, surePrev: 5}}}));
-  assert.strictEqual(g.mtgCompactScenarioItem_('01-01.' + long).name, '共通シナリオ: 組合員の本音を起点とした商品開発・組合員獲得手法の変革', 'NFKC で全角のコロンは半角');
+  assert.strictEqual(g.mtgCompactScenarioItem_('01-01.' + long).name, '組合員向け施策: 組合員の本音を起点とした商品開発・組合員獲得手法の変革', 'NFKC で全角のコロンは半角');
   const heat = plain(g.mtgCompactScenarioHeatGridSlide_(big));
   assert.strictEqual(heat.length, 1, '1枚');
   assert.strictEqual([].concat.apply([], heat.map(sl => sl.elements.filter(e => e.role === 'heat-cell'))).length, 88, 'すべてのシナリオを出す');
@@ -1452,4 +1452,20 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、1�
   const bar = plain(g.mtgCompactScenarioBoardSlide_(big));
   assert.strictEqual([].concat.apply([], bar.map(sl => sl.elements.filter(e => e.role === 'board-no'))).length, 88);
   bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.bottom + 0.01, sl.title + '：' + (e.role || e.type))));
+});
+
+test('RXシナリオの状況：プルダウンにある共通のシナリオ（「共通シナリオ：…」。compact.scenarioStatusSkip）は載せない。RXシナリオ一覧には今のまま載せる', () => {
+  const {gas, g} = setup();
+  const lite = {name: '新FMT', scenarioColumn: true, scenarioUsed: {}, salesBridge: {year: '26'},
+    scenarioOptions: ['05-01.製品・サービス開発支援', '共通シナリオ：\nMK 07 インサイト起点 商品・ブランド開発', '05-02.バックオフィス業務PF'],
+    scenarioSure: {'05-01': {sure: 30, surePrev: 30}, '共通シナリオ: MK 07 インサイト起点 商品・ブランド開発': {sure: 50, surePrev: 0}}};
+  const bar = plain(g.mtgCompactScenarioBoardSlide_([lite]))[0];
+  assert.deepStrictEqual(bar.elements.filter(e => e.role === 'board-no').map(e => e.text), ['05-01', '05-02']);
+  assert.deepStrictEqual(bar.elements.filter(e => e.role === 'board-total').map(e => e.text), ['30'], '合計にも数えない');
+  assert.match(bar.lead, /1／2件/);
+  const heat = plain(g.mtgCompactScenarioHeatGridSlide_([lite]))[0];
+  assert.strictEqual(heat.elements.filter(e => e.role === 'heat-cell').length, 2);
+  assert.strictEqual(plain(g.mtgCompactScenarioListSlides_([lite]))[0].elements.filter(e => e.role === 'scenario-name').length, 3, '一覧は今のまま');
+  gas.get('MTG_OPTIONS').compact.scenarioStatusSkip = '';
+  assert.strictEqual(plain(g.mtgCompactScenarioBoardSlide_([lite]))[0].elements.filter(e => e.role === 'board-no').length, 3, "'' なら全部載せる");
 });

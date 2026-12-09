@@ -594,6 +594,16 @@ function mtgCompactHeadRow_(columns, labels) {
   }), S.headRow);
 }
 
+/**
+ * RXシナリオの状況に載せるシナリオ（プルダウンの選択肢を mtgCompactScenarioItem_ にしたもの）。compact.scenarioStatusSkip（正規表現の文字）に
+ * 当てはまる選択肢（「共通シナリオ：MK 07 …」など、サブインダストリーのものでない共通のシナリオ）は載せない（金額も数えない。2026/12/09）
+ */
+function mtgCompactStatusItems_(options) {
+  const skip = MTG_OPTIONS.compact.scenarioStatusSkip;
+  const re = skip ? new RegExp(skip) : null;
+  return (options || []).map(mtgCompactScenarioItem_).filter(it => !re || !(re.test(it.name) || re.test(it.no + it.name)));
+}
+
 /** RXシナリオの状況の年度の名前（「FY26」。中身の今年度の売上の年度。無ければ今の年度） */
 function mtgCompactScenarioFy_(summaries) {
   const s = summaries.find(x => x.salesBridge && x.salesBridge.year);
@@ -615,7 +625,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   const P = S.padX;
   const sources = options || summaries;
   const groups = sources.filter(x => x.scenarioColumn).map((x, i) => {
-    const items = (x.scenarioOptions || []).map(mtgCompactScenarioItem_);
+    const items = mtgCompactStatusItems_(x.scenarioOptions);
     const counts = {};
     items.forEach(it => { const pre = it.no.slice(0, 2); if (/^\d{2}$/.test(pre)) counts[pre] = (counts[pre] || 0) + 1; });
     const pre = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
@@ -763,7 +773,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   const P = S.padX;
   const sources = options || summaries;
   const groups = sources.filter(x => x.scenarioColumn).map((x, i) => {
-    const items = (x.scenarioOptions || []).map(mtgCompactScenarioItem_);
+    const items = mtgCompactStatusItems_(x.scenarioOptions);
     const counts = {};
     items.forEach(it => { const pre = it.no.slice(0, 2); if (/^\d{2}$/.test(pre)) counts[pre] = (counts[pre] || 0) + 1; });
     const pre = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
