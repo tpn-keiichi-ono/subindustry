@@ -236,8 +236,11 @@ test('RXシナリオ一覧：各シートの RXシナリオ構成のプルダウ
   const other = {name: '新FMT2', scenarioColumn: true, scenarioOptions: ['02-01.需要予測パッケージ', '02-02.在庫最適化'], scenarioUsed: {'02-02': 2}};
   const none = {name: '新FMT3', scenarioColumn: true, scenarioOptions: [], scenarioUsed: {}};
   const noColumn = {name: '新FMT4', scenarioColumn: false, scenarioOptions: [], scenarioUsed: {}};
-  const slides = plain(g.mtgCompactScenarioSlides_([other, none, noColumn, lite]));
+  const slides = plain(g.mtgCompactScenarioListSlides_([other, none, noColumn, lite]));
   assert.strictEqual(slides.length, 1);
+  // mtgCompactScenarioSlides_ は、RXシナリオの状況（棒グラフ・ヒートマップ）のあとに一覧
+  assert.deepStrictEqual(plain(g.mtgCompactScenarioSlides_([other, none, noColumn, lite])).map(sl => sl.title.replace(/FY\d+/, 'FY')),
+    ['RXシナリオの状況（FY売上・A＋B）', 'RXシナリオの状況（FY売上・A＋B）', 'RXシナリオ一覧（シナリオNo）']);
   assert.strictEqual(slides[0].title, 'RXシナリオ一覧（シナリオNo）');
   const texts = role => slides[0].elements.filter(e => e.role === role && e.text != null).map(e => e.text);
   assert.deepStrictEqual(texts('scenario-group'), ['01　新FMT', '02　新FMT2', '新FMT3'], '上2桁の順、番号の無いシートは後ろ');
@@ -255,23 +258,24 @@ test('RXシナリオ一覧：各シートの RXシナリオ構成のプルダウ
   // 1ページに入らなければ次のページ（「（1/2ページ）」）。サブインダストリーが列をまたげば「（続き）」
   const big = Array.from({length: 12}, (_, i) => ({name: 'S' + i, scenarioColumn: true, scenarioUsed: {},
     scenarioOptions: Array.from({length: 9}, (__, j) => String(i + 1).padStart(2, '0') + '-0' + (j + 1) + '.シナリオ' + j)}));
-  const many = plain(g.mtgCompactScenarioSlides_(big));
+  const many = plain(g.mtgCompactScenarioListSlides_(big));
   assert.ok(many.length >= 2 && /（1\/\d+ページ）$/.test(many[0].title));
   assert.strictEqual([].concat.apply([], many.map(sl => sl.elements.filter(e => e.role === 'scenario-no'))).length, 108, 'すべて載せる');
   many.forEach(sl => sl.elements.filter(e => e.role === 'scenario-no').forEach(e => assert.ok(e.y + e.h <= gas.get('MTG_SLIDE').bottom + 0.01)));
   // どのシートにも選択肢が無ければ作らない。設定で入れないこともできる
   assert.deepStrictEqual(plain(g.mtgCompactScenarioSlides_([noColumn, none])), []);
   gas.get('MTG_OPTIONS').compact.scenarioPage = false;
-  assert.deepStrictEqual(plain(g.mtgCompactScenarioSlides_([lite, other])), []);
+  assert.deepStrictEqual(plain(g.mtgCompactScenarioListSlides_([lite, other])), []);
   gas.get('MTG_OPTIONS').compact.scenarioPage = true;
   // 統合版（報告用）の変化のあった案件のページの前（積み上げのページの次）に入る。ページ番号は通し
   const deck = plain(g.mtgCompactSlides_([s1, summarize(g, '新FMT2')], '2026/11/13', true));
   const at = deck.findIndex(sl => sl.title === 'RXシナリオ一覧（シナリオNo）');
-  assert.strictEqual(at, g.mtgCompactFrontCount_());
+  assert.strictEqual(at, g.mtgCompactFrontCount_() + 2, '積み上げのページ・RXシナリオの状況（2ページ）の次');
+  assert.ok(deck.slice(at - 2, at).every(sl => /^RXシナリオの状況（FY\d+売上・A＋B）$/.test(sl.title)));
   assert.ok(/^変化のあった案件：/.test(deck[at + 1].title) && !deck.slice(0, at).some(sl => /^変化のあった案件：/.test(sl.title)));
   deck.slice(1).forEach((sl, i) => assert.strictEqual(sl.elements.find(e => e.role === 'page').text, String(i + 2)));
   // 形は options（作り始めに読んだ選択肢）で決め、数は中身から
-  const fixed = plain(g.mtgCompactScenarioSlides_([lite], [{name: '新FMT', scenarioColumn: true, scenarioOptions: opts.slice(0, 2)}]));
+  const fixed = plain(g.mtgCompactScenarioListSlides_([lite], [{name: '新FMT', scenarioColumn: true, scenarioOptions: opts.slice(0, 2)}]));
   assert.deepStrictEqual(fixed[0].elements.filter(e => e.role === 'scenario-no').map(e => e.text), ['01-01', '01-02']);
   assert.ok(T);
 });
@@ -314,15 +318,15 @@ test('RXシナリオ一覧は、統合版（報告用）と変化のあった案
       message: gas.alerts[gas.alerts.length - 1].message};
   };
   const full = run('createBusinessMtgReportingSummary', 'YES');
-  assert.match(full.message, /_報告用\.pdf（15ページ）/, '前の14ページ ＋ RXシナリオ一覧');
-  assert.deepStrictEqual([full.at, full.firstChange], [12, 13], '積み上げのページの次、変化のあった案件の前');
+  assert.match(full.message, /_報告用\.pdf（17ページ）/, '前の14ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ）＋ RXシナリオ一覧');
+  assert.deepStrictEqual([full.at, full.firstChange], [14, 15], '積み上げのページの次に RXシナリオの状況の2ページと一覧、変化のあった案件の前');
   assert.ok(/1件/.test(full.text), '数は変化のあった案件から');
   const split = run('createBusinessMtgReportingSummary', 'YES', 150000);
-  assert.deepStrictEqual([split.at, split.firstChange, split.pages], [12, 13, 15], '区切って作っても同じ');
+  assert.deepStrictEqual([split.at, split.firstChange, split.pages], [14, 15, 17], '区切って作っても同じ');
   assert.deepStrictEqual(split.ids, full.ids);
   const changes = run('createBusinessMtgReportingChanges');
-  assert.match(changes.message, /_報告用_変化のあった案件\.pdf（4ページ）/, '表紙 ＋ RXシナリオ一覧 ＋ 変化のあった案件2ページ');
-  assert.deepStrictEqual([changes.at, changes.firstChange], [1, 2]);
+  assert.match(changes.message, /_報告用_変化のあった案件\.pdf（6ページ）/, '表紙 ＋ RXシナリオの状況2ページ ＋ RXシナリオ一覧 ＋ 変化のあった案件2ページ');
+  assert.deepStrictEqual([changes.at, changes.firstChange], [3, 4]);
   const overview = run('createBusinessMtgReportingOverview');
   assert.strictEqual(overview.at, -1, '全体サマリには入れない');
   assert.match(overview.message, /_報告用_全体サマリ\.pdf（12ページ）/);
@@ -1380,4 +1384,49 @@ test('報告案件版のサマリーの表：今年度の売上（FY前半期＋
     const x = S.x + i * (tw + 8);
     assert.ok(value.x + S.padX / 2 >= x - 0.01 && sub.x + sub.w - S.padX / 2 <= x + tw + 0.01 && value.x + value.w - S.padX / 2 <= sub.x + S.padX / 2 + 0.01 && value.role === 'tile-value', (i + 1) + 'つ目の箱に入る');
   });
+});
+
+test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリオごとの A＋B の今年度の売上（按分）と前回比。棒グラフの形とマス目のヒートマップ、どちらも1枚・名前は全文・サブインダストリーの合計つき', () => {
+  const {gas, g} = setup();
+  const S = gas.get('MTG_SLIDE');
+  const sheet = gas.ss.getSheetByName('新FMT');
+  sheet.getRange(2, 18).setValue('RXシナリオ構成');
+  const opts = ['01-01.顧客情報活用パッケージ', '01-02.店舗オペレーション効率化', '01-03.生成AI 活用'];
+  sheet.getRange('R3:R30').setDataValidation(g.SpreadsheetApp.newDataValidation().requireValueInList(opts, true).build());
+  sheet.getRange(3, 18).setValue('01-01.顧客情報活用パッケージ, 01-03.生成AI 活用');   // A社（A・今年度の売上 70）：2つで按分
+  sheet.getRange(5, 18).setValue('01-01.顧客情報活用パッケージ');                       // C社（C → B・売上 10）：今は A＋B、前回は C
+  const s1 = summarize(g, '新FMT');
+  // A社 70 を 01-01・01-03 に 35 ずつ、C社 10 は 01-01（前回は C なので 0）。失注（E社）は数えない
+  assert.deepStrictEqual(plain(s1.scenarioSure), {'01-01': {sure: 45, surePrev: 35}, '01-03': {sure: 35, surePrev: 35}});
+  const lite = plain(g.mtgCombinedLite_(s1));
+  const fy = 'FY' + fiscalYear();
+  // 棒グラフの形：サブインダストリーの見出しに合計と前回比、A＋B のあるシナリオは大きい順、A＋B の無いシナリオは「—」で後ろ
+  const bar = plain(g.mtgCompactScenarioBoardSlide_([lite]));
+  assert.strictEqual(bar.length, 1);
+  assert.strictEqual(bar[0].title, 'RXシナリオの状況（' + fy + '売上・A＋B）');
+  assert.strictEqual(bar[0].lead, 'A＋B のあるシナリオは 2／3件。棒と数字は A＋B の ' + fy + '売上、右は前回比。');
+  const roles = (sl, role) => sl.elements.filter(e => e.role === role).map(e => e.text);
+  assert.deepStrictEqual(roles(bar[0], 'board-no'), ['01-01', '01-03', '01-02']);
+  assert.deepStrictEqual(roles(bar[0], 'board-name'), ['顧客情報活用パッケージ', '生成AI 活用', '店舗オペレーション効率化'], '名前は全文');
+  assert.deepStrictEqual(roles(bar[0], 'board-value'), ['45', '35', '—']);
+  assert.deepStrictEqual(roles(bar[0], 'board-delta'), ['+10'], '前回比は変わったシナリオだけ');
+  assert.deepStrictEqual(roles(bar[0], 'board-total'), ['80', '+10'], '見出しに合計と前回比');
+  const bars = bar[0].elements.filter(e => e.role === 'board-bar');
+  assert.strictEqual(bars.length, 2, 'A＋B の無いシナリオに棒は無い');
+  assert.ok(Math.abs(bars[1].w / bars[0].w - 35 / 45) < 0.01, '棒の長さは金額の割合');
+  // マス目のヒートマップ：札に名前・合計・前回比、マスに No・金額・前回比と名前の全文（上揃え）。色は大きいほど濃く、無ければ白
+  const heat = plain(g.mtgCompactScenarioHeatGridSlide_([lite]));
+  assert.strictEqual(heat.length, 1);
+  assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '01 新FMT\n80　+10');
+  const cells = heat[0].elements.filter(e => e.role === 'heat-cell');
+  assert.deepStrictEqual(cells.map(e => e.text), ['01-01　45　+10\n顧客情報活用パッケージ', '01-02　—\n店舗オペレーション効率化', '01-03　35\n生成AI 活用']);
+  assert.ok(cells.every(e => e.valign === 'TOP'), '上揃え');
+  const fills = heat[0].elements.filter(e => e.role === 'heat-fill').map(e => e.fill);
+  assert.strictEqual(fills[1], gas.get('MTG_OPTIONS').colors.white);
+  assert.ok(fills[0] !== fills[2] && fills[0] !== fills[1], '金額で色が違う');
+  // どの部品もページに入る
+  bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.x >= 0 && e.x + (e.w || 0) <= S.width + 0.01 && (e.y + (e.h || 0)) <= S.bottom + 0.01,
+    sl.title + '：' + (e.role || e.type))));
+  // 今年度の売上の列が無ければ集計しない（null）。どの形も「—」で出す
+  assert.ok(g.mtgCompactScenarioSlides_([lite]).length === 3);
 });

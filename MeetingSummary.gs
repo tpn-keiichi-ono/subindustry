@@ -160,6 +160,9 @@ const MTG_OPTIONS = {
     overviewSuffix: '_全体サマリ',
     // 変化のあった案件のページの前に「RXシナリオ一覧（シナリオNo）」を入れる（変化のあった案件のページのある資料だけ。mtgCompactScenarioSlides_。2026/11/16）
     scenarioPage: true,
+    // 変化のあった案件のページの前（RXシナリオ一覧の前）に「RXシナリオの状況（FY26売上・A＋B）」を入れる（2026/12/09）。
+    // 'bar'：棒グラフの形（mtgCompactScenarioBoardSlide_）・'heat'：マス目のヒートマップ（mtgCompactScenarioHeatGridSlide_）。並べた順に入れる。[] なら入れない
+    scenarioStatus: ['bar', 'heat'],
     // 表の文字が折り返さないかの見積もりの余裕（列の幅から余白を引いた幅のうち、本文は bodyFit・太字の見出しは headFit まで。mtgCompactLineFits_。
     // Google スライドの字は見積もりより広く、ぎりぎりだと「FY26売 / 上」のように折り返したため。2026/11/16）
     bodyFit: 0.92,
@@ -4369,13 +4372,14 @@ function mtgSummarize_(ss, name, context) {
   // 期待値の増減（前回の時点で進行中だった案件の期待値 → 今の進行中の期待値）。進行中から外れた分・入った分も内訳にする
   const bridge = mtgBridge_(deals, byKey, changed, changes);
   // 期待値の構成（ステータスのまとまりごとの件数・期待値の、今と前回。報告案件版のサマリーの表。2026/12/04）
-  // シナリオごとの確度 A＋B の想定売上（統合版（報告用）の「RXシナリオの状況」。2026/12/09）
-  const scenarioSure = table.has.scenario ? mtgScenarioSure_(deals, byKey, changed, changes) : null;
   const composition = mtgComposition_(deals, byKey, changed, changes, table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgFiscalYearKey_(context.now) : null);
   // 今年度の売上の増減と、3年度分の売上の合計（統合版（報告用）の状況・計画進捗の右の列。MeetingCompact.gs）
+  const salesByDeal = [];   // 案件ごとの今年度の売上（A＋B の今と前回。mtgSalesBridge_ が入れる）
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
     {year: mtgFiscalYearKey_(context.now), now: context.now, since, history, before: before && copy.table && copy.table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? before : null,
-      beforeStatus: before, removedLines});
+      beforeStatus: before, removedLines, collect: salesByDeal});
+  // シナリオごとの確度 A＋B の今年度の売上（統合版（報告用）の「RXシナリオの状況」。2026/12/09。今年度の売上の列が無ければ null）
+  const scenarioSure = table.has.scenario && table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgScenarioSure_(salesByDeal) : null;
 
   // 進行中の案件の、ステータスが同じ日数：最後に変わってから（または案件ができてから）。変わった記録が無ければ、
   // 記録を読んだ期間の始まり・最終更新日時の古いほうからの「N日以上」（どちらも無ければ分からない）。
@@ -4917,38 +4921,21 @@ function mtgBridge_(deals, byKey, changed, changes) {
 }
 
 /**
- * シナリオごとの確度 A＋B（MTG_OPTIONS.compact.sureRanks）の想定売上（2026/12/09。統合版（報告用）の「RXシナリオの状況」）。
- * 失注を除く案件を、選んだシナリオ（シナリオNo。mtgScenarioNumber_）で按分する（複数選んだ案件は等分）。
- * 今（sure: A＋B の想定売上・sureCount: A＋B の案件数（按分しない）・other: それ以外の確度の想定売上）と、
- * 前回の比べる時点の A＋B（surePrev。前回のステータス・想定売上で数える。シナリオは今の選び方。行を削除した案件は削除の記録の選び方）。
- * {シナリオNo: {sure, sureCount, other, surePrev}}
+ * シナリオごとの確度 A＋B（MTG_OPTIONS.compact.sureRanks）の今年度の売上（FY前半期＋後半期。2026/12/09。統合版（報告用）の「RXシナリオの状況」）。
+ * list は mtgSalesBridge_ の ctx.collect（案件ごとの {scenarios, now: 今の A＋B の今年度の売上, prev: 前回の比べる時点の値}。失注は 0）。
+ * 選んだシナリオ（シナリオNo。mtgScenarioNumber_）で按分する（複数選んだ案件は等分。シナリオは今の選び方、行を削除した案件は削除の記録の選び方）。
+ * {シナリオNo: {sure: 今, surePrev: 前回}}
  */
-function mtgScenarioSure_(deals, byKey, changed, changes) {
-  const sureRanks = (MTG_OPTIONS.compact && MTG_OPTIONS.compact.sureRanks) || ['A', 'B'];
-  const isSure = status => sureRanks.indexOf(mtgPlanRank_(status)) >= 0;
-  const inScope = status => !mtgExcludedStatus_(status);
+function mtgScenarioSure_(list) {
   const out = {};
-  const at = no => out[no] || (out[no] = {sure: 0, sureCount: 0, other: 0, surePrev: 0});
-  const nos = list => (list || []).map(mtgScenarioNumber_).filter((no, i, all) => no && all.indexOf(no) === i);
-  deals.forEach(d => {
-    const list = nos(d.scenarios);
-    if (!list.length) return;
-    const share = 1 / list.length;
-    if (inScope(d.status)) {
-      list.forEach(no => {
-        const t = at(no);
-        if (isSure(d.status)) { t.sure += (d.amount || 0) * share; t.sureCount++; } else t.other += (d.amount || 0) * share;
-      });
-    }
-    const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
-    const was = item ? item.base : {status: d.status, amount: d.amount};
-    if (was && inScope(was.status) && isSure(was.status)) list.forEach(no => { at(no).surePrev += (was.amount || 0) * share; });
-  });
-  changes.filter(ch => ch.removed).forEach(ch => {
-    const list = nos(ch.scenarios);
-    if (list.length && ch.base && inScope(ch.base.status) && isSure(ch.base.status)) {
-      list.forEach(no => { at(no).surePrev += (ch.base.amount || 0) / list.length; });
-    }
+  list.forEach(d => {
+    const nos = (d.scenarios || []).map(mtgScenarioNumber_).filter((no, i, all) => no && all.indexOf(no) === i);
+    if (!nos.length || (!d.now && !d.prev)) return;
+    nos.forEach(no => {
+      const t = out[no] || (out[no] = {sure: 0, surePrev: 0});
+      t.sure += (d.now || 0) / nos.length;
+      t.surePrev += (d.prev || 0) / nos.length;
+    });
   });
   return out;
 }
@@ -5212,12 +5199,15 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
       if (sure(d.status) && inYear(d.planMonth)) out.sureEnd += value;
       out.total += years.reduce((t, y) => t + ((d.sales || {})[y] || 0), 0);
     }
+    // ctx.collect：案件ごとの A＋B の今年度の売上（今・前回。受注月は問わない）。RXシナリオの状況（mtgScenarioSure_）に使う
+    const nowSure = now && sure(d.status) ? value : 0;
     // 同じ名前の2行目以降は、前回も同じ値とみなす（mtgBridge_ と同じ）
     if (byKey.get(d.key) !== d) {
       if (now) {
         out.start += value;
         if (sure(d.status) && inYear(d.planMonth)) out.sureStart += value;
       }
+      if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: nowSure});
       return;
     }
     const item = changed.get(d.key);
@@ -5226,17 +5216,19 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const status = ctx.beforeStatus ? prev && prev.status : item ? item.base && item.base.status : d.status;   // 前回のステータス
     // 前回の受注月（時点コピーの行・変化の前回の値。変化が無ければ今の受注月）
     const month = ctx.beforeStatus ? prev && prev.planMonth : item && item.base ? mtgMonth_(item.base.monthText) : d.planMonth;
+    const v = was ? before(d.key, d.salesHalves) : 0;
     if (was) {
-      const v = before(d.key, d.salesHalves);
       out.start += v;
       if (sure(status) && inYear(month)) out.sureStart += v;
     }
+    if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: was && sure(status) ? v : 0});
   });
   changes.filter(c => c.removed && c.base && inScope(c.base.status)).forEach(c => {
     const line = (ctx.removedLines || []).filter(r => ctx.history.root(r.key) === c.key || r.key === c.key).pop();
     const v = before(c.key, line ? line.salesHalves : null);
     out.start += v;
     if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText))) out.sureStart += v;
+    if (ctx.collect) ctx.collect.push({scenarios: c.scenarios || [], now: 0, prev: sure(c.base.status) ? v : 0});
   });
   return out;
 }

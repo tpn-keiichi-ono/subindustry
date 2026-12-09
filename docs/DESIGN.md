@@ -918,7 +918,12 @@ Appendix の番号は ①〜③（A〜C ではない）。前の版にあった 
   `mtgPlanSlide_` の月別の図にする（`mtgSalesPlanByMonthOf_`・`summary.planSalesByMonth`。今年度の売上がある案件だけ）。`'half'` は `mtgSalesPlanSlide_`：前半期 → 後半期の滝の図・合計・計画・差、参考に失注。
   半期ごとの値は `deal.salesHalves`（「26前」「26後」）・`planSales.halves`、足すのは `mtgMergeSalesPlans_`。`compact.salesPage` のとき）→ 変化のあった案件：{サブインダストリー}（`mtgCompactChangeSlides_`。`DIFF_RULES` の順。得意先／案件名の列は `mtgDealScenarioCell_` で案件名の下にシナリオの番号。2026/11/16。
   並びは今回のステータスの期待値（名前の「(50%)」。`mtgCompactStatusRate_`。% が無ければ確度の順の目安）の高い順、同じ期待値は FY26売上の大きい順、失注・保留・削除は最後。
-  変化のあった案件のページの前に RXシナリオ一覧（シナリオNo）（`mtgCompactScenarioSlides_`。`compact.scenarioPage`。全体サマリには入れない）：各シートの RXシナリオ構成の
+  変化のあった案件のページの前に RXシナリオの状況（FY26売上・A＋B）（2026/12/09。`compact.scenarioStatus` の順に 'bar' = `mtgCompactScenarioBoardSlide_`・
+  'heat' = `mtgCompactScenarioHeatGridSlide_`。行を塗る形 `mtgCompactScenarioHeatSlide_` は残してあるが入れない）：集計は `summary.scenarioSure`（`mtgScenarioSure_`。
+  `mtgSalesBridge_` の `ctx.collect` に案件ごとの A＋B の今年度の売上（今・前回）を入れてもらい、選んだシナリオで按分）。どちらも1ページに収める
+  （棒グラフは2列→3列・行の詰め方を試す。マス目は名前の字を 7pt から小さくする。文字の箱は色の四角より余白の分だけ広げる）。形は名前だけで決まるので、
+  区切って作るときもページの数は作り始めの選択肢で決まる（`job.scenarioPages` に含む）。そのあとに
+RXシナリオ一覧（シナリオNo）（`mtgCompactScenarioSlides_`。`compact.scenarioPage`。全体サマリには入れない）：各シートの RXシナリオ構成の
   プルダウンの選択肢（`table.scenarioOptions` → `summary.scenarioOptions`・`mtgCombinedLite_` に `scenarioColumn`・`scenarioOptions`・`scenarioUsed`（`mtgCompactScenarioUsed_`））を、
   シナリオNo の上2桁（＝サブインダストリー）の順に、見出しの帯「01　スーパー・GMS」と No・名前・変化のあった案件で選ばれた数で4列に流し込む（サブインダストリーは列の途中で分けない。
   入らなければ次のページ）。区切って作るときは、作り始めに各シートのプルダウンの選択肢だけを読み（`mtgCompactScenarioOptions_` → `job.scenarioOptions`）、

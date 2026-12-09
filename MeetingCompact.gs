@@ -594,9 +594,15 @@ function mtgCompactHeadRow_(columns, labels) {
   }), S.headRow);
 }
 
+/** RXシナリオの状況の年度の名前（「FY26」。中身の今年度の売上の年度。無ければ今の年度） */
+function mtgCompactScenarioFy_(summaries) {
+  const s = summaries.find(x => x.salesBridge && x.salesBridge.year);
+  return 'FY' + (s ? s.salesBridge.year : mtgFiscalYearKey_(new Date()));
+}
+
 /**
- * 「RXシナリオの状況（A＋B）」の棒グラフの形（2026/12/09。試作。ヒートマップの形は mtgCompactScenarioHeatSlide_）：すべての RXシナリオの
- * 確度 A＋B の想定売上（按分。mtgScenarioSure_）を、サブインダストリーのまとまり（灰色の見出しの帯。シナリオNo の上2桁の順）ごとに見せる。
+ * 「RXシナリオの状況（A＋B）」の棒グラフの形（2026/12/09。ヒートマップの形は mtgCompactScenarioHeatGridSlide_）：すべての RXシナリオの
+ * 確度 A＋B の今年度の売上（FY前半期＋後半期。按分。mtgScenarioSure_）を、サブインダストリーのまとまり（灰色の見出しの帯。シナリオNo の上2桁の順）ごとに見せる。
  * まとまりの中は、A＋B のあるシナリオを金額の大きい順に シナリオNo・名前（全文）・横棒（どのまとまりも同じ目盛り）・金額・前回比、
  * そのあとに A＋B の無いシナリオを「A＋B なし」として No と名前（全文）で続ける。2列に流し込み（まとまりは列の途中で分けない。
  * 1列に入らないほど長ければ列の終わりで分けて「（続き）」）、1ページに入らなければ次のページ。字は 7pt より小さくしない。
@@ -626,6 +632,8 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       ['sure', 'sureCount', 'other', 'surePrev'].forEach(k => { a[k] += t[no][k] || 0; });
     });
   });
+  // 金額は今年度の売上（FY前半期＋後半期）の A＋B（2026/12/09）
+  const fy = mtgCompactScenarioFy_(summaries);
   const valueOf = no => (sure[no] ? sure[no].sure : 0);
   const prevOf = no => (sure[no] ? sure[no].surePrev : 0);
   const max = Math.max.apply(null, [1].concat(groups.reduce((all, gr) => all.concat(gr.items.map(it => valueOf(it.no))), [])));
@@ -727,13 +735,13 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
   // リード文は1行（細かい説明は書かない）
   const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。' +
-    (heat ? '色が濃いほど A＋B の想定売上が大きい。右は前回比。' : '棒と数字は A＋B の想定売上、右は前回比。');
-  const title = 'RXシナリオの状況（A＋B）';
+    (heat ? '色が濃いほど A＋B の ' + fy + '売上が大きい。右は前回比。' : '棒と数字は A＋B の ' + fy + '売上、右は前回比。');
+  const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
   return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
 }
 
 /**
- * 「RXシナリオの状況（A＋B）」のヒートマップの形（2026/12/09。試作）：棒グラフの形（mtgCompactScenarioBoardSlide_）と同じ並べ方（サブインダストリーのまとまり・
+ * 「RXシナリオの状況（A＋B）」のヒートマップの形・行を塗る形（2026/12/09。今は資料に入れない）：棒グラフの形（mtgCompactScenarioBoardSlide_）と同じ並べ方（サブインダストリーのまとまり・
  * 名前の全文・合計と前回比）で、行の背景を棒ではなく A＋B の大きさの色の濃さで塗る（濃い行は白い字）
  */
 function mtgCompactScenarioHeatSlide_(summaries, options) {
@@ -741,8 +749,8 @@ function mtgCompactScenarioHeatSlide_(summaries, options) {
 }
 
 /**
- * 「RXシナリオの状況（A＋B）」のヒートマップの形・マス目（2026/12/09。試作。名前は入らないので No と金額だけ。名前つきは mtgCompactScenarioHeatSlide_）：すべての RXシナリオを1枚に並べ、確度 A＋B の想定売上（按分。mtgScenarioSure_）の大きさを
- * 色の濃さで見せる。行はサブインダストリー（シナリオNo の上2桁の順）、行の中はシナリオNo の順。マスには シナリオNo・名前・A＋B の想定売上・前回比。
+ * 「RXシナリオの状況」のヒートマップの形・マス目（2026/12/09）：すべての RXシナリオを1枚に並べ、確度 A＋B の今年度の売上（按分。mtgScenarioSure_）の大きさを
+ * 色の濃さで見せる。行はサブインダストリー（シナリオNo の上2桁の順。札に合計と前回比）、行の中はシナリオNo の順。マスには シナリオNo・A＋B の売上・前回比と名前の全文（上揃え）。
  * A＋B の無いシナリオは灰色。シナリオが多い行は折り返す。summaries は中身か、その一部（mtgCombinedLite_）。options は mtgCompactScenarioSlides_ と同じ
  */
 function mtgCompactScenarioHeatGridSlide_(summaries, options) {
@@ -769,6 +777,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
       ['sure', 'sureCount', 'other', 'surePrev'].forEach(k => { a[k] += t[no][k] || 0; });
     });
   });
+  // 金額は今年度の売上（FY前半期＋後半期）の A＋B（2026/12/09）
+  const fy = mtgCompactScenarioFy_(summaries);
   const valueOf = no => (sure[no] ? sure[no].sure : 0);
   const max = Math.max.apply(null, [0].concat(groups.reduce((all, gr) => all.concat(gr.items.map(it => valueOf(it.no))), [])));
   // 色：A＋B が無ければ灰色、あれば薄い緑から濃い緑へ（大きさの割合。√ で小さい値も見分けられるように）
@@ -797,7 +807,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     // 凡例：色の濃さ（0・最大）と前回比
     const lx = S.x + S.w - 250;
     const ly = S.top - 20;
-    el.push(mtgBox_(lx - P / 2, ly - 3, 120 + P, 14, 'A＋B の想定売上（百万円）', {size: 7.5, color: c.sub, align: 'END', role: 'legend'}));
+    el.push(mtgBox_(lx - P / 2, ly - 3, 120 + P, 14, 'A＋B の ' + fy + '売上（百万円）', {size: 7.5, color: c.sub, align: 'END', role: 'legend'}));
     [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => {
       el.push({type: 'box', x: lx + 124 + i * 14, y: ly, w: 13, h: 8, fill: i ? mix(light, c.greenDark, Math.sqrt(t)) : c.white,
         line: i ? undefined : c.line, lineWeight: i ? undefined : 0.5, shape: 'RECTANGLE', role: 'legend'});
@@ -889,8 +899,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
   // リード文は1行（細かい説明は書かない）
-  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。色が濃いほど A＋B の想定売上が大きい。';
-  const title = 'RXシナリオの状況（A＋B）';
+  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。色が濃いほど A＋B の ' + fy + '売上が大きい。';
+  const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
   return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
 }
 
@@ -944,6 +954,14 @@ function mtgCompactScenarioOptions_(ss, names) {
  * options（[{name, scenarioColumn, scenarioOptions}]。mtgCompactScenarioOptions_）があれば、一覧の形はそれで決める（作り始めに数えたページの数と合わせるため）
  */
 function mtgCompactScenarioSlides_(summaries, options) {
+  // RXシナリオの状況（棒グラフ・ヒートマップ。compact.scenarioStatus の順）のあとに RXシナリオ一覧（compact.scenarioPage）
+  const status = (MTG_OPTIONS.compact.scenarioStatus || []).reduce((all, kind) => all.concat(
+    kind === 'bar' ? mtgCompactScenarioBoardSlide_(summaries, options) : kind === 'heat' ? mtgCompactScenarioHeatGridSlide_(summaries, options) : []), []);
+  return status.concat(mtgCompactScenarioListSlides_(summaries, options));
+}
+
+/** RXシナリオ一覧（シナリオNo）のページ（mtgCompactScenarioSlides_ の説明のとおり） */
+function mtgCompactScenarioListSlides_(summaries, options) {
   const o = MTG_OPTIONS;
   if (!o.compact.scenarioPage) return [];
   const sources = options || summaries;
@@ -1634,7 +1652,8 @@ function mtgCompactStart_(meeting, point, overwrite, cancelJob, part, asOf) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const names = mtgTrackedNames_(ss);
   // 変化のあった案件のページの前の RXシナリオ一覧：プルダウンの選択肢だけを先に読み、ページの数を決める（全体サマリだけのときは入れない）
-  const scenarioOptions = part !== 'overview' && MTG_OPTIONS.compact.scenarioPage ? mtgCompactScenarioOptions_(ss, names) : [];
+  const scenarioOptions = part !== 'overview' && (MTG_OPTIONS.compact.scenarioPage || (MTG_OPTIONS.compact.scenarioStatus || []).length)
+    ? mtgCompactScenarioOptions_(ss, names) : [];
   const scenarioPages = scenarioOptions.length ? mtgCompactScenarioSlides_([], scenarioOptions).length : 0;
   const job = {kind: 'compact', final: true, meeting, now: Date.now(), names, point: point || null, items: [], scenarioOptions, scenarioPages,
     page: mtgCompactFrontCount_(part) + scenarioPages, no: 0, deck: null, result: null, folderUrl: '', sourceError: '', overwrite: !!overwrite,
@@ -1728,7 +1747,7 @@ function mtgCompactRun_(ss, job, started) {
       const scenario = mtgNumberSlides_(mtgCombinedFrame_(lites, job.meeting, true), mtgCompactScenarioSlides_(lites, job.scenarioOptions), start)
         .slice(0, job.scenarioPages);
       mtgDeckAdd_(job.deck, scenario, start);
-      timer.lap('RXシナリオ一覧');
+      timer.lap('RXシナリオの状況・RXシナリオ一覧');
     }
     mtgDeckAdd_(job.deck, mtgCompactFront_(job.items.map(item => item.lite), job.meeting, true, new Date(job.now), part), 0);
     timer.lap(part === 'changes' ? '表紙' : '表紙・状況と計画進捗・計画のページ');
@@ -1756,7 +1775,7 @@ function mtgCompactMessage_(job, done) {
     const rest = job.names.slice(job.items.length);
     const left = part === 'overview' ? [].concat(rest.length ? ['シートの読み込み ' + rest.length + '件（' + rest.join('・') + '）'] : [], ['表紙・状況と計画進捗・計画のページと PDF'])
       : [].concat(rest.length ? ['変化のあった案件のページ ' + rest.length + '件（' + rest.join('・') + '）'] : [],
-        [(part === 'changes' ? '表紙' : '表紙・状況と計画進捗・計画のページ') + (job.scenarioPages ? '・RXシナリオ一覧' : '') + 'と PDF' +
+        [(part === 'changes' ? '表紙' : '表紙・状況と計画進捗・計画のページ') + (job.scenarioPages ? '・RXシナリオの状況・一覧' : '') + 'と PDF' +
           (part === 'changes' ? '' : '・会議のフォルダへの格納')]);
     return ['時間がかかるため、ここで区切りました（Apps Script の1回の実行は6分まで）。残りは約' + Math.round(MTG_OPTIONS.run.continueAfterMs / 60000) +
       '分後に自動で続けます：' + left.join('・') + '。',
