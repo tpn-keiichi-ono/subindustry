@@ -785,9 +785,9 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   // 1ページ分（part：サブインダストリーのまとまり）の部品。名前が minSize でも入らなければ null
   const build = (part, minSize) => {
     const lines = part.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
-    const nameW = 88;
+    const nameW = 98;
     const gapX = 3;
-    const gapY = 3;
+    const gapY = 2;
     // 凡例はリード文の行の右に置き（リード文は1行で短い）、マスの高さを取る
     const legendH = 0;
     const top = S.top - 4 + legendH;
@@ -804,8 +804,9 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     });
     el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
     // シナリオの名前の字：どのマスでも全文が入る大きさ（7pt から minSize まで。ページの中のマスは同じ大きさ）
-    const headLineH = 10.5;
-    const nameRoom = cellW + P - 2;
+    const headLineH = 9.5;
+    // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
+    const nameRoom = cellW + P - 3;   // マスの左右に 1.5pt ずつあける
     const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.08 <= rowH - 1 - headLineH));
     let nameSize = 7;
     while (nameSize > minSize && !nameFits(nameSize)) nameSize -= 0.5;
@@ -813,7 +814,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     // サブインダストリーの名前の字は、どの行も同じ大きさ（いちばん長い名前が1行に入る大きさ。8pt から 7pt）
     const labelOf = gr => (gr.pre ? gr.pre + ' ' : '') + gr.name;
     let labelSize = 8;
-    while (groups.some(gr => mtgWrap_(labelOf(gr), nameW, labelSize, 9).length > 2) && labelSize > 7) labelSize -= 0.5;
+    while (groups.some(gr => mtgWrap_(labelOf(gr), nameW, labelSize, 9).length > 1) && labelSize > 6.5) labelSize -= 0.5;
     let y = top;
     part.forEach(gr => {
       const rows = Math.ceil(gr.items.length / per);
@@ -845,17 +846,19 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         const headLine = it.no + '　' + value + (deltaText ? '　' + deltaText : '');
         const text = headLine + '\n' + mtgWrap_(it.name, nameRoom, nameSize, 9).join('\n');
         const valueStart = it.no.length + 1;
-        el.push(mtgBox_(x, cy, cellW, rowH - 1, text, {size: nameSize, color: ink, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
-          shape: 'RECTANGLE', role: 'heat-cell', lineSpacing: 90,
+        el.push({type: 'box', x, y: cy, w: cellW, h: rowH - 1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
+          shape: 'RECTANGLE', role: 'heat-fill'});
+        el.push(mtgBox_(x - P / 2 + 1.5, cy, nameRoom, rowH - 1, text, {size: nameSize, color: ink, role: 'heat-cell', lineSpacing: 90,
           spans: [{start: 0, end: it.no.length, size: 6.5, bold: true},
-            {start: valueStart, end: valueStart + value.length, size: v > 0 ? 9 : 7, bold: v > 0},
+            {start: valueStart, end: valueStart + value.length, size: v > 0 ? 8.5 : 7, bold: v > 0},
             {start: valueStart + value.length, end: headLine.length, size: 6.5, bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}]}));
       });
       y += h + gapY;
     });
     return el;
   };
-  // 名前は 6.5pt 以上で全文を入れる。1ページに入らなければ、サブインダストリーを行の数がほぼ同じになるように2〜3ページに分ける
+  // 1枚に収める（名前は全文。入る大きさまで小さくする：7pt から 5.5pt。それでも入らなければ 4.5pt まで）。
+  // ページを分ける並べ方（split）は、名前を 6.5pt 以上にしたいとき用に残す（pagesOk を true に）
   const split = n => {
     const total = groups.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
     const out = [];
@@ -870,12 +873,15 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     out.push(cur);
     return out;
   };
+  const pagesOk = false;
   let pages = null;
-  for (let n = 1; n <= 3 && !pages; n++) {
-    const built = split(n).map(part => build(part, 6.5));
-    if (built.every(Boolean)) pages = built;
+  if (pagesOk) {
+    for (let n = 1; n <= 3 && !pages; n++) {
+      const built = split(n).map(part => build(part, 6.5));
+      if (built.every(Boolean)) pages = built;
+    }
   }
-  if (!pages) pages = split(3).map(part => build(part, 4.5) || []);
+  if (!pages) pages = [build(groups, 5.5) || build(groups, 4.5) || []];
   const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
