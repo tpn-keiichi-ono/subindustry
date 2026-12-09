@@ -668,7 +668,17 @@ function mtgCompactScenarioBoardSlide_(summaries, options) {
     const header = (gr, more) => {
       const label = (gr.pre ? gr.pre + '　' : '') + gr.name + (more ? '（続き）' : '');
       el.push({type: 'box', x: colX(), y, w: colW, h: headH, fill: '#E7E7E7', shape: 'RECTANGLE', role: 'board-group'});
-      el.push(mtgBox_(colX() + 2 - P / 2, y, colW - valueW - deltaW + P, headH, mtgWrap_(label, colW - valueW - deltaW, 8, 1)[0], {size: 8, bold: true, color: c.ink, role: 'board-group'}));
+      el.push(mtgBox_(colX() + 2 - P / 2, y, noW + nameW + P, headH, mtgWrap_(label, noW + nameW, 8, 1)[0], {size: 8, bold: true, color: c.ink, role: 'board-group'}));
+      // 見出しの右に、サブインダストリーの A＋B の合計と前回比（シナリオの行の金額・前回比と同じ位置。「（続き）」には出さない）
+      if (more) { y += headH + 1; return; }
+      const total = gr.items.reduce((t, it) => t + valueOf(it.no), 0);
+      const delta = Math.round(total) - Math.round(gr.items.reduce((t, it) => t + prevOf(it.no), 0));
+      const vx = colX() + noW + nameW;
+      el.push(mtgBox_(vx - P / 2, y, valueW + P, headH, mtgAmount_(Math.round(total)), {size: size + 0.5, bold: true, color: c.ink, align: 'END', role: 'board-total'}));
+      if (delta) {
+        el.push(mtgBox_(vx + valueW - P / 2, y, deltaW + P, headH, mtgSigned_(delta),
+          {size: Math.min(size, 7), bold: true, color: delta > 0 ? c.greenText : c.dark, align: 'END', role: 'board-total'}));
+      }
       y += headH + 1;
     };
     nextCol();
@@ -784,8 +794,16 @@ function mtgCompactScenarioHeatSlide_(summaries, options) {
     // サブインダストリーの名前（行の左。灰色の地。合計は前のページにあるので出さない）。1行に入る大きさ（8pt から 6.5pt。入らなければ2行）
     const label = labelOf(gr);
     const size = labelSize;
-    el.push(mtgBox_(S.x, y, nameW, h - 1, mtgWrap_(label, nameW, size, 9).join('\n'),
-      {size, bold: true, color: c.ink, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group', lineSpacing: 90}));
+    // 名前の下に、サブインダストリーの A＋B の合計と前回比
+    const total = gr.items.reduce((t, it) => t + valueOf(it.no), 0);
+    const delta = Math.round(total) - Math.round(gr.items.reduce((t, it) => t + (sure[it.no] ? sure[it.no].surePrev : 0), 0));
+    const name = mtgWrap_(label, nameW, size, 9).join('\n');
+    const value = mtgAmount_(Math.round(total));
+    const deltaText = delta ? '　' + mtgSigned_(delta) : '';
+    const text = name + '\n' + value + deltaText;
+    el.push(mtgBox_(S.x, y, nameW, h - 1, text, {size, bold: true, color: c.ink, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group', lineSpacing: 90,
+      spans: [{start: name.length + 1, end: name.length + 1 + value.length, size: 10, bold: true, color: c.ink},
+        {start: name.length + 1 + value.length, end: text.length, size: 7, bold: true, color: delta > 0 ? c.greenText : c.dark}]}));
     gr.items.forEach((it, k) => {
       const x = S.x + nameW + 4 + (k % per) * (cellW + gapX);
       const cy = y + Math.floor(k / per) * rowH;
