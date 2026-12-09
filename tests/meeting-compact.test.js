@@ -1431,7 +1431,7 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   assert.strictEqual(fills[1], gas.get('MTG_OPTIONS').colors.white);
   assert.ok(fills[0] !== fills[2] && fills[0] !== fills[1], '金額で色が違う');
   // どの部品もページに入る
-  bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.x >= 0 && e.x + (e.w || 0) <= S.width + 0.01 && (e.y + (e.h || 0)) <= S.bottom + 0.01,
+  bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.x >= 0 && e.x + (e.w || 0) <= S.width + 0.01 && (e.y + (e.h || 0)) <= S.compactBottom + 0.01,
     sl.title + '：' + (e.role || e.type))));
   // 今年度の売上の列が無ければ集計しない（null）。どの形も「—」で出す
   assert.ok(g.mtgCompactScenarioSlides_([lite]).length === 3);
@@ -1454,7 +1454,7 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、1�
   assert.strictEqual(plain(g.mtgCompactScenarioBoardSlide_(usual)).length, 1, '1枚');
   const bar = plain(g.mtgCompactScenarioBoardSlide_(big));
   assert.strictEqual([].concat.apply([], bar.map(sl => sl.elements.filter(e => e.role === 'board-no'))).length, 88);
-  bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.bottom + 0.01, sl.title + '：' + (e.role || e.type))));
+  bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.compactBottom + 0.01, sl.title + '：' + (e.role || e.type))));
 });
 
 test('RXシナリオの状況：プルダウンにある共通のシナリオ（「共通シナリオ：…」。compact.scenarioStatusSkip）は載せない。RXシナリオ一覧には今のまま載せる', () => {

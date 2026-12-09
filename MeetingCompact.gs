@@ -686,7 +686,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       return {gr, rows};
     });
     const top = Math.min(S.top - 4, leadBottom + 4);
-    const bottom = S.bottom;
+    const bottom = S.compactBottom;   // 出典の行を小さくした分だけ下まで使う（compactFoot）
     const pages = [];
     let el = null;
     let col = cols;
@@ -752,7 +752,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4], [3, 6, 1.4], [3, 5.5, 1.4], [3, 5, 1.4], [3, 4.5, 1.4], [3, 4, 1.4]];
   const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 4, 1.4);
   const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
-  return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
+  return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements, compactFoot: true}));
 }
 
 /**
@@ -825,7 +825,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     // 凡例はリード文の行の右に置き（リード文は1行で短い）、マスの高さを取る
     const legendH = 0;
     const top = Math.min(S.top - 4, leadBottom + 4) + legendH;
-    const rowH = Math.min(48, (S.bottom - top - gapY * (part.length - 1)) / lines);
+    const rowH = Math.min(48, (S.compactBottom + gapY - top - gapY * (part.length - 1)) / lines);   // 出典の行を小さくした分だけ下まで使う
     const cellW = (S.w - nameW - 4 - gapX * (per - 1)) / per;
     const el = [];
     // 凡例：色の濃さ（0・最大）と前回比
@@ -865,8 +865,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
       const value = mtgAmount_(Math.round(total));
       const deltaText = delta ? '　' + mtgSigned_(delta) : '';
       const text = name + '\n' + value + deltaText;
-      el.push({type: 'box', x: S.x, y, w: nameW, h: h - 1, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group-fill'});
-    el.push(mtgBox_(S.x, y - topInset + 2, nameW, h - 1 + topInset - 2, text, {size, bold: true, color: c.ink, role: 'heat-group', lineSpacing: 90, valign: 'TOP',
+      el.push({type: 'box', x: S.x, y, w: nameW, h: h - gapY, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group-fill'});   // マスと同じ高さ
+    el.push(mtgBox_(S.x, y - topInset + 2, nameW, h - gapY + topInset - 2, text, {size, bold: true, color: c.ink, role: 'heat-group', lineSpacing: 90, valign: 'TOP',
         spans: [{start: name.length + 1, end: name.length + 1 + value.length, size: 10, bold: true, color: c.ink},
           {start: name.length + 1 + value.length, end: text.length, size: 7, bold: true, color: delta > 0 ? c.greenText : c.dark}]}));
       gr.items.forEach((it, k) => {
@@ -925,7 +925,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   }
   if (!pages) pages = split(3).map(part => build(part, 5.5, true));
   const title = 'RXシナリオの状況（' + fy + '売上・A＋B）';
-  return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
+  return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements, compactFoot: true}));
 }
 
 /**

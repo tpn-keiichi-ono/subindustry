@@ -922,7 +922,7 @@ Appendix の番号は ①〜③（A〜C ではない）。前の版にあった 
   'heat' = `mtgCompactScenarioHeatGridSlide_`。行を塗る形 `mtgCompactScenarioHeatSlide_` は残してあるが入れない）：集計は `summary.scenarioSure`（`mtgScenarioSure_`。
   `mtgSalesBridge_` の `ctx.collect` に案件ごとの A＋B の今年度の売上（今・前回）を入れてもらい、選んだシナリオで按分）。どちらも1ページに収める
   （棒グラフは2列→3列・字を 7.5pt から 4pt まで。行の高さは字の 1.4 倍より詰めない（スライドで重なった）。マス目は名前の字を 7pt から 4pt まで小さくし、入らなくても空のページにしない。文字の箱は色の四角より余白の分だけ広げる）。形は名前だけで決まるので、
-  区切って作るときもページの数は作り始めの選択肢で決まる（`job.scenarioPages` に含む）。全体サマリだけ（part 'overview'）も RXシナリオの状況は入れる（`mtgCompactScenarioSlides_(…, part)` が一覧を省く）。そのあとに
+  区切って作るときもページの数は作り始めの選択肢で決まる（`job.scenarioPages` に含む）。この2ページは出典の行を小さくして下に寄せ（`slide.compactFoot`。`MTG_SLIDE.compactBottom`・`compactRuleY`・`compactFootY`。出典 7pt・ページ番号 8pt）、中身を下まで使う。全体サマリだけ（part 'overview'）も RXシナリオの状況は入れる（`mtgCompactScenarioSlides_(…, part)` が一覧を省く）。そのあとに
 RXシナリオ一覧（シナリオNo）（`mtgCompactScenarioSlides_`。`compact.scenarioPage`。全体サマリには入れない）：各シートの RXシナリオ構成の
   プルダウンの選択肢（`table.scenarioOptions` → `summary.scenarioOptions`・`mtgCombinedLite_` に `scenarioColumn`・`scenarioOptions`・`scenarioUsed`（`mtgCompactScenarioUsed_`））を、
   シナリオNo の上2桁（＝サブインダストリー）の順に、見出しの帯「01　スーパー・GMS」と No・名前・変化のあった案件で選ばれた数で4列に流し込む（サブインダストリーは列の途中で分けない。

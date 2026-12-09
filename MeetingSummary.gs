@@ -604,6 +604,9 @@ const MTG_SLIDE = {
   bottom: 379,           // 中身の下端（下に区切り線・出典の行・ページ番号）
   ruleY: 383,            // いちばん下の区切り線
   footY: 386,            // 出典の行の上端
+  compactBottom: 390,    // 出典の行を小さくしたスライド（slide.compactFoot。RXシナリオの状況）の中身の下端・区切り線・出典の行の上端
+  compactRuleY: 392,
+  compactFootY: 392,
   titleSize: 21,
   leadSize: 10.5,        // リード文（1つ目の文も補足も同じ大きさ・同じ色）
   leadMinSize: 9,        // リード文が中身にかかるときは、ここまで小さくする（それでも入らなければ「…」で切る。mtgLead_）
@@ -5682,21 +5685,24 @@ function mtgFrame_(frame, slide, page) {
   }
   // リード文は中身（いちばん上の部品）にかからない高さに収める（mtgLead_）
   if (slide.lead) el.push.apply(el, mtgLead_(slide.lead, mtgContentTop_(slide)));
-  el.push({type: 'box', x: S.x, y: S.ruleY, w: S.w, h: 0.75, fill: c.rule, shape: 'RECTANGLE'});
+  // slide.compactFoot（RXシナリオの状況。2026/12/09）：出典の行を小さくして下に寄せ、中身を下まで使う（中身の下端は MTG_SLIDE.compactBottom）
+  const ruleY = slide.compactFoot ? S.compactRuleY : S.ruleY;
+  const footY = slide.compactFoot ? S.compactFootY : S.footY;
+  el.push({type: 'box', x: S.x, y: ruleY, w: S.w, h: 0.75, fill: c.rule, shape: 'RECTANGLE'});
   // footRight = {w, text, size, color, spans}：出典の行の右（ページ番号の左）に置く文（報告案件の「商談記録：」）。出典の行はその分だけ狭くする。
   // slide.source があれば、出典の行は frame.source の代わりにその文（報告案件：どのシートの何行目を、いつ読んだか）。slide.footSize は出典の行の字の大きさ
   const right = slide.footRight || null;
   const sourceW = S.w - 60 - (right ? right.w : 0);
-  const footSize = slide.footSize || 9;
+  const footSize = slide.footSize || (slide.compactFoot ? 7 : 9);
   const sourceText = slide.source != null ? slide.source : frame.source + (slide.note ? '　' + slide.note : '');
   // slide.source（報告案件）は省略しない（字の大きさ footSize を、1行に入るように決めてある）。ほかのスライドは1行に入らなければ「…」で切る
-  el.push(mtgBox_(S.x, S.footY, sourceW, 16, slide.source != null ? sourceText : mtgWrap_(sourceText, sourceW, footSize, 1)[0],
+  el.push(mtgBox_(S.x, footY, sourceW, 16, slide.source != null ? sourceText : mtgWrap_(sourceText, sourceW, footSize, 1)[0],
     {size: footSize, color: c.faint, role: 'footer'}));
   if (right) {
-    el.push(mtgBox_(S.x + sourceW, S.footY, right.w, 16, right.text, {size: right.size || 9, color: right.color || c.faint, align: 'END',
+    el.push(mtgBox_(S.x + sourceW, footY, right.w, 16, right.text, {size: right.size || 9, color: right.color || c.faint, align: 'END',
       spans: right.spans || [], role: 'footer-right'}));
   }
-  el.push(mtgBox_(S.x + S.w - 60, S.footY - 1, 60, 18, String(page), {size: 10.5, color: c.ink, align: 'END', role: 'page'}));
+  el.push(mtgBox_(S.x + S.w - 60, footY - 1, 60, 18, String(page), {size: slide.compactFoot ? 8 : 10.5, color: c.ink, align: 'END', role: 'page'}));
   return el;
 }
 
