@@ -648,9 +648,9 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
     const colGap = cols > 2 ? 10 : 18;
     const colW = (S.w - colGap * (cols - 1)) / cols;
     // 棒は行の背景に敷く（No から名前の欄の右端までを目盛りの長さにする。名前の欄を広く取るため、棒だけの欄は作らない）
-    const noW = cols > 2 ? 27 : 30;
+    const noW = cols > 2 ? 32 : 34;   // 「01-04」（太字）が名前にかからない幅
     const valueW = cols > 2 ? 24 : 30;
-    const deltaW = cols > 2 ? 22 : 30;
+    const deltaW = cols > 2 ? 24 : 30;
     const nameW = colW - noW - valueW - deltaW - 4;
     const trackW = noW + nameW;
     const headH = Math.round(size * 1.75);
@@ -662,7 +662,8 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       const zero = gr.items.filter(it => valueOf(it.no) <= 0);
       const rows = pos.concat(zero).map(it => {
         const lines = mtgWrap_(it.name, nameW + P, size, 9);   // 名前の箱は左右の余白込みで nameW + P
-        return {it, lines, h: lines.length > 1 ? lines.length * size * 1.1 + 1.5 : rowH};
+        // Google スライドの行の高さは字の大きさの 1.2 倍ほど（見積もりより広い。詰めすぎると重なった。2026/12/09）
+        return {it, lines, h: lines.length > 1 ? lines.length * size * 1.25 + 2 : rowH};
       });
       return {gr, rows};
     });
@@ -728,8 +729,9 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
     return pages;
   };
   // 1ページに入る並べ方を、ゆったりしたものから順に試す（字は 7pt より小さくしない）。どれも入らなければ、いちばん詰めたもの
-  const tries = [[2, 7.5, 1.45], [2, 7, 1.35], [3, 7.5, 1.35], [3, 7, 1.3], [3, 7, 1.2], [3, 7, 1.12]];
-  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 7, 1.12);
+  // 行の高さは字の 1.4 倍より詰めない（スライドで重なる）。1ページに入らなければ、3列・7pt のまま次のページに続ける
+  const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4]];
+  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 7, 1.4);
   const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
@@ -793,7 +795,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   const most = Math.max.apply(null, groups.map(gr => gr.items.length));   // マスの幅はどのページも同じ
   const per = Math.min(most, 10);
   // 1ページ分（part：サブインダストリーのまとまり）の部品。名前が minSize でも入らなければ null
-  const build = (part, minSize) => {
+  const build = (part, minSize, force) => {
     const lines = part.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
     const nameW = 98;
     const gapX = 3;
@@ -818,10 +820,11 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
     // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
     const nameRoom = cellW + P - 3;   // マスの左右に 1.5pt ずつあける
-    const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.08 <= rowH - 1 - headLineH));
+    // 名前の行の高さは字の 1.15 倍（行の間を 90% に詰めている）で見積もる
+    const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.15 <= rowH - 1 - headLineH));
     let nameSize = 7;
     while (nameSize > minSize && !nameFits(nameSize)) nameSize -= 0.5;
-    if (!nameFits(nameSize)) return null;
+    if (!nameFits(nameSize) && !force) return null;
     // サブインダストリーの名前の字は、どの行も同じ大きさ（いちばん長い名前が1行に入る大きさ。8pt から 7pt）
     const labelOf = gr => (gr.pre ? gr.pre + ' ' : '') + gr.name;
     let labelSize = 8;
@@ -870,8 +873,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     });
     return el;
   };
-  // 1枚に収める（名前は全文。入る大きさまで小さくする：7pt から 5.5pt。それでも入らなければ 4.5pt まで）。
-  // ページを分ける並べ方（split）は、名前を 6.5pt 以上にしたいとき用に残す（pagesOk を true に）
+  // 1枚に収める（名前は全文。入る大きさまで小さくする：7pt から 5.5pt）。5.5pt でも入らなければ、サブインダストリーを分けて2〜3ページ
+  // （空のページにしない。2026/12/09：実データの 87シナリオで名前が入らず、中身の無いページになった）
   const split = n => {
     const total = groups.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
     const out = [];
@@ -886,15 +889,12 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     out.push(cur);
     return out;
   };
-  const pagesOk = false;
   let pages = null;
-  if (pagesOk) {
-    for (let n = 1; n <= 3 && !pages; n++) {
-      const built = split(n).map(part => build(part, 6.5));
-      if (built.every(Boolean)) pages = built;
-    }
+  for (let n = 1; n <= 3 && !pages; n++) {
+    const built = split(n).map(part => build(part, 5.5));
+    if (built.every(Boolean)) pages = built;
   }
-  if (!pages) pages = [build(groups, 5.5) || build(groups, 4.5) || []];
+  if (!pages) pages = split(3).map(part => build(part, 5.5, true));
   const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
@@ -917,7 +917,8 @@ function mtgCompactScenarioUsed_(s) {
 
 /** プルダウンの選択肢「01-04.顧客情報活用パッケージ」を {no: '01-04', name: '顧客情報活用パッケージ'} に（番号が無ければ no は空） */
 function mtgCompactScenarioItem_(text) {
-  const t = String(text || '').normalize('NFKC').trim();
+  // 選択肢の中の改行（「共通シナリオ：（改行）MK 07 …」）は空白にする（名前を1つの文として折り返す。2026/12/09）
+  const t = String(text || '').normalize('NFKC').replace(/\s*\n\s*/g, ' ').trim();
   const m = /^(\d+(?:[-‐−ー]\d+)*)[.．、\s]*(.*)$/.exec(t);
   return m ? {no: m[1].replace(/[‐−ー]/g, '-'), name: m[2].trim() || t} : {no: '', name: t};
 }
