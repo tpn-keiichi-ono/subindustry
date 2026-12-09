@@ -862,7 +862,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     while (nameSize > minSize && !nameFits(nameSize)) nameSize -= 0.5;
     if (!nameFits(nameSize) && !force) return null;
     // サブインダストリーの名前の字は、どの行も同じ大きさ（いちばん長い名前が1行に入る大きさ。8pt から 7pt）
-    const labelOf = gr => (gr.pre ? gr.pre + ' ' : '') + gr.name;
+    const labelOf = gr => gr.name;   // シナリオNo の上2桁（「01」）は付けない（2026/12/09。名前だけ）
     let labelSize = 8;
     while (groups.some(gr => mtgWrap_(labelOf(gr), nameW, labelSize, 9).length > 1) && labelSize > 6.5) labelSize -= 0.5;
     // 1行目の字の大きさ（どのマスも同じ）：前回比が3桁などで入らないマスがあれば、金額 → No・前回比の順に小さくする

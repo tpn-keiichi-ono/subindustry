@@ -1420,7 +1420,7 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   // マス目のヒートマップ：札に名前・合計・前回比、マスに No・金額・前回比と名前の全文（上揃え）。色は大きいほど濃く、無ければ白
   const heat = plain(g.mtgCompactScenarioHeatGridSlide_([lite]));
   assert.strictEqual(heat.length, 1);
-  assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '01 新FMT');
+  assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '新FMT', 'サブインダストリーの名前だけ（上2桁の接頭辞は付けない）');
   const total = heat[0].elements.find(e => e.role === 'heat-group-total');
   assert.strictEqual(total.text, '80　+10', '名前と合計は箱を分けて間をあける');
   assert.ok(total.y > heat[0].elements.find(e => e.role === 'heat-group').y);
