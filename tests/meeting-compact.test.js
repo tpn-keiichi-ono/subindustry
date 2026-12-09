@@ -280,7 +280,7 @@ test('RXシナリオ一覧：各シートの RXシナリオ構成のプルダウ
   assert.ok(T);
 });
 
-test('RXシナリオ一覧は、統合版（報告用）と変化のあった案件だけの資料の、変化のあった案件のページの前に入れる（全体サマリには入れない）。区切って作っても同じ', () => {
+test('RXシナリオの状況・RXシナリオ一覧は、統合版（報告用）と変化のあった案件だけの資料の、変化のあった案件のページの前に入れる（全体サマリには RXシナリオの状況だけ）。区切って作っても同じ', () => {
   const run = (fn, answer, limit) => {
     const {gas, g, o} = setup();
     const sheet = gas.ss.getSheetByName('新FMT');
@@ -314,12 +314,14 @@ test('RXシナリオ一覧は、統合版（報告用）と変化のあった案
     const at = bySlide.findIndex(t => t.indexOf('RXシナリオ一覧（シナリオNo）') >= 0);
     const firstChange = bySlide.findIndex(t => t.indexOf('変化のあった案件：') >= 0);
     if (limit) g.showBusinessMtgSummariesResult();   // 区切ったときは、続きの結果を出す
-    return {at, firstChange, pages: deck.slides.length, ids: deck.slides.map(sl => sl.objectId), text: bySlide[at] || '',
+    const status = bySlide.map((t, i) => (t.indexOf('RXシナリオの状況（FY') >= 0 ? i : -1)).filter(i => i >= 0);
+    return {at, firstChange, status, pages: deck.slides.length, ids: deck.slides.map(sl => sl.objectId), text: bySlide[at] || '',
       message: gas.alerts[gas.alerts.length - 1].message};
   };
   const full = run('createBusinessMtgReportingSummary', 'YES');
   assert.match(full.message, /_報告用\.pdf（17ページ）/, '前の14ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ）＋ RXシナリオ一覧');
   assert.deepStrictEqual([full.at, full.firstChange], [14, 15], '積み上げのページの次に RXシナリオの状況の2ページと一覧、変化のあった案件の前');
+  assert.deepStrictEqual(full.status, [12, 13]);
   assert.ok(/1件/.test(full.text), '数は変化のあった案件から');
   const split = run('createBusinessMtgReportingSummary', 'YES', 150000);
   assert.deepStrictEqual([split.at, split.firstChange, split.pages], [14, 15, 17], '区切って作っても同じ');
@@ -328,8 +330,9 @@ test('RXシナリオ一覧は、統合版（報告用）と変化のあった案
   assert.match(changes.message, /_報告用_変化のあった案件\.pdf（6ページ）/, '表紙 ＋ RXシナリオの状況2ページ ＋ RXシナリオ一覧 ＋ 変化のあった案件2ページ');
   assert.deepStrictEqual([changes.at, changes.firstChange], [3, 4]);
   const overview = run('createBusinessMtgReportingOverview');
-  assert.strictEqual(overview.at, -1, '全体サマリには入れない');
-  assert.match(overview.message, /_報告用_全体サマリ\.pdf（12ページ）/);
+  assert.strictEqual(overview.at, -1, '全体サマリに RXシナリオ一覧は入れない');
+  assert.match(overview.message, /_報告用_全体サマリ\.pdf（14ページ）/, '前の12ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ。2026/12/09 から全体サマリにも入れる）');
+  assert.deepStrictEqual(overview.status, [12, 13], '前のページのあと');
 });
 
 test('統合版（報告用）のどのページも、リード文・表の見出しが途中で折り返さない（リード文は書いた行のまま、見出しは太字の余裕をとって1行ずつ入る）', () => {

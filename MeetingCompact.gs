@@ -953,11 +953,12 @@ function mtgCompactScenarioOptions_(ss, names) {
  * どのシートにも選択肢が無ければページを作らない（[]）。summaries は中身か、その一部（mtgCombinedLite_）。
  * options（[{name, scenarioColumn, scenarioOptions}]。mtgCompactScenarioOptions_）があれば、一覧の形はそれで決める（作り始めに数えたページの数と合わせるため）
  */
-function mtgCompactScenarioSlides_(summaries, options) {
-  // RXシナリオの状況（棒グラフ・ヒートマップ。compact.scenarioStatus の順）のあとに RXシナリオ一覧（compact.scenarioPage）
+function mtgCompactScenarioSlides_(summaries, options, part) {
+  // RXシナリオの状況（棒グラフ・ヒートマップ。compact.scenarioStatus の順）のあとに RXシナリオ一覧（compact.scenarioPage）。
+  // 全体サマリだけ（part 'overview'）は RXシナリオの状況だけ（一覧は変化のあった案件の No を見るためのページなので入れない。2026/12/09）
   const status = (MTG_OPTIONS.compact.scenarioStatus || []).reduce((all, kind) => all.concat(
     kind === 'bar' ? mtgCompactScenarioBoardSlide_(summaries, options) : kind === 'heat' ? mtgCompactScenarioHeatGridSlide_(summaries, options) : []), []);
-  return status.concat(mtgCompactScenarioListSlides_(summaries, options));
+  return part === 'overview' ? status : status.concat(mtgCompactScenarioListSlides_(summaries, options));
 }
 
 /** RXシナリオ一覧（シナリオNo）のページ（mtgCompactScenarioSlides_ の説明のとおり） */
@@ -1652,9 +1653,10 @@ function mtgCompactStart_(meeting, point, overwrite, cancelJob, part, asOf) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const names = mtgTrackedNames_(ss);
   // 変化のあった案件のページの前の RXシナリオ一覧：プルダウンの選択肢だけを先に読み、ページの数を決める（全体サマリだけのときは入れない）
-  const scenarioOptions = part !== 'overview' && (MTG_OPTIONS.compact.scenarioPage || (MTG_OPTIONS.compact.scenarioStatus || []).length)
-    ? mtgCompactScenarioOptions_(ss, names) : [];
-  const scenarioPages = scenarioOptions.length ? mtgCompactScenarioSlides_([], scenarioOptions).length : 0;
+  // RXシナリオの状況（全体サマリにも入れる）・RXシナリオ一覧（変化のあった案件のページのある資料だけ）のどちらかを入れるなら、プルダウンの選択肢を先に読む
+  const C = MTG_OPTIONS.compact;
+  const scenarioOptions = (C.scenarioStatus || []).length || (part !== 'overview' && C.scenarioPage) ? mtgCompactScenarioOptions_(ss, names) : [];
+  const scenarioPages = scenarioOptions.length ? mtgCompactScenarioSlides_([], scenarioOptions, part).length : 0;
   const job = {kind: 'compact', final: true, meeting, now: Date.now(), names, point: point || null, items: [], scenarioOptions, scenarioPages,
     page: mtgCompactFrontCount_(part) + scenarioPages, no: 0, deck: null, result: null, folderUrl: '', sourceError: '', overwrite: !!overwrite,
     // 作る範囲：'overview' 全体サマリだけ（createBusinessMtgReportingOverview()。変化のあった案件のページを作らない）・
@@ -1744,7 +1746,7 @@ function mtgCompactRun_(ss, job, started) {
     if (job.scenarioPages) {
       const lites = job.items.map(item => item.lite);
       const start = mtgCompactFrontCount_(part);
-      const scenario = mtgNumberSlides_(mtgCombinedFrame_(lites, job.meeting, true), mtgCompactScenarioSlides_(lites, job.scenarioOptions), start)
+      const scenario = mtgNumberSlides_(mtgCombinedFrame_(lites, job.meeting, true), mtgCompactScenarioSlides_(lites, job.scenarioOptions, part), start)
         .slice(0, job.scenarioPages);
       mtgDeckAdd_(job.deck, scenario, start);
       timer.lap('RXシナリオの状況・RXシナリオ一覧');
