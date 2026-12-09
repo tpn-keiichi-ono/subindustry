@@ -604,6 +604,16 @@ function mtgCompactStatusItems_(options) {
   return (options || []).map(mtgCompactScenarioItem_).filter(it => !re || !(re.test(it.name) || re.test(it.no + it.name)));
 }
 
+/**
+ * RXシナリオの状況の前回比の字の色（2026/12/09）：増えたら青・減ったら赤（報告案件版の増減と同じ MTG_OPTIONS.colors.plus / minus）。
+ * 濃い緑のマス・行（dark）の上は、読めるように明るい青・赤
+ */
+function mtgCompactDeltaColor_(delta, dark) {
+  const c = MTG_OPTIONS.colors;
+  if (dark) return delta > 0 ? '#BDD7EE' : '#FFC7CE';
+  return delta > 0 ? c.plus : c.minus;
+}
+
 /** RXシナリオの状況の年度の名前（「FY26」。中身の今年度の売上の年度。無ければ今の年度） */
 function mtgCompactScenarioFy_(summaries) {
   const s = summaries.find(x => x.salesBridge && x.salesBridge.year);
@@ -709,7 +719,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       el.push(mtgBox_(vx - P / 2, y, valueW + P, headH, mtgAmount_(Math.round(total)), {size: size + 0.5, bold: true, color: c.ink, align: 'END', role: 'board-total'}));
       if (delta) {
         el.push(mtgBox_(vx + valueW - P / 2, y, deltaW + P, headH, mtgSigned_(delta),
-          {size: Math.min(size, 7), bold: true, color: delta > 0 ? c.greenText : c.dark, align: 'END', role: 'board-total'}));
+          {size: Math.min(size, 7), bold: true, color: mtgCompactDeltaColor_(delta, false), align: 'END', role: 'board-total'}));
       }
       y += headH + 1;
     };
@@ -738,7 +748,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
         // 前回比：変わらなければ書かない（前回は A＋B があって今は無いときは「▲」を出す）
         if (delta) {
           el.push(mtgBox_(bx + valueW - P / 2, y, deltaW + P, r.h, mtgSigned_(delta),
-            {size: Math.min(size, 7), bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark, align: 'END', role: 'board-delta'}));
+            {size: Math.min(size, 7), bold: true, color: mtgCompactDeltaColor_(delta, dark), align: 'END', role: 'board-delta'}));
         }
         y += r.h;
       });
@@ -877,14 +887,17 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
       // 名前の下に、サブインダストリーの A＋B の合計と前回比
       const total = gr.items.reduce((t, it) => t + valueOf(it.no), 0);
       const delta = Math.round(total) - Math.round(gr.items.reduce((t, it) => t + (sure[it.no] ? sure[it.no].surePrev : 0), 0));
-      const name = mtgWrap_(label, nameW, size, 9).join('\n');
+      const nameLines = mtgWrap_(label, nameW, size, 9);
       const value = mtgAmount_(Math.round(total));
       const deltaText = delta ? '　' + mtgSigned_(delta) : '';
-      const text = name + '\n' + value + deltaText;
       el.push({type: 'box', x: S.x, y, w: nameW, h: h - gapY, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group-fill'});   // マスと同じ高さ
-    el.push(mtgBox_(S.x, y - topInset + 2, nameW, h - gapY + topInset - 2, text, {size, bold: true, color: c.ink, role: 'heat-group', lineSpacing: 90, valign: 'TOP',
-        spans: [{start: name.length + 1, end: name.length + 1 + value.length, size: 10, bold: true, color: c.ink},
-          {start: name.length + 1 + value.length, end: text.length, size: 7, bold: true, color: delta > 0 ? c.greenText : c.dark}]}));
+      // 名前と合計は箱を分け、間を少しあける（2026/12/09）
+      el.push(mtgBox_(S.x, y - topInset + 2, nameW, nameLines.length * size * 1.2 + topInset, nameLines.join('\n'),
+        {size, bold: true, color: c.ink, role: 'heat-group', lineSpacing: 90, valign: 'TOP'}));
+      const totalY = y - topInset + 2 + nameLines.length * size * 1.2 + 2.5;
+      el.push(mtgBox_(S.x, totalY, nameW, Math.min(14 + topInset, y + h - gapY - totalY), value + deltaText,
+        {size: 10, bold: true, color: c.ink, role: 'heat-group-total', valign: 'TOP',
+          spans: deltaText ? [{start: value.length, end: value.length + deltaText.length, size: 7, color: mtgCompactDeltaColor_(delta, false)}] : undefined}));
       gr.items.forEach((it, k) => {
         const x = S.x + nameW + 4 + (k % per) * (cellW + gapX);
         const cy = y + Math.floor(k / per) * rowH;
@@ -907,7 +920,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         el.push({type: 'box', x, y: cy, w: cellW, h: h1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
           shape: 'RECTANGLE', role: 'heat-fill'});
         el.push(mtgBox_(textX, textY + 1.5, nameRoom, headLineH + topInset, left, {size: headSize, bold: true, color: ink, valign: 'TOP', role: 'heat-no',
-          spans: deltaText ? [{start: it.no.length + 1, end: left.length, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}] : undefined}));
+          spans: deltaText ? [{start: it.no.length + 1, end: left.length, color: mtgCompactDeltaColor_(delta, dark)}] : undefined}));
         el.push(mtgBox_(textX, textY, nameRoom, headLineH + topInset, value, {size: valueSize, bold: v > 0, color: ink, align: 'END', valign: 'TOP', role: 'heat-value'}));
         el.push(mtgBox_(textX, textY + headLineH + nameGap, nameRoom, h1 - pad - headLineH - nameGap + topInset - pad, it.name,
           {size: nameSize, color: ink, valign: 'TOP', lineSpacing: 90, role: 'heat-cell'}));

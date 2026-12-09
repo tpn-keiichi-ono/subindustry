@@ -1420,7 +1420,15 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   // マス目のヒートマップ：札に名前・合計・前回比、マスに No・金額・前回比と名前の全文（上揃え）。色は大きいほど濃く、無ければ白
   const heat = plain(g.mtgCompactScenarioHeatGridSlide_([lite]));
   assert.strictEqual(heat.length, 1);
-  assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '01 新FMT\n80　+10');
+  assert.strictEqual(heat[0].elements.find(e => e.role === 'heat-group').text, '01 新FMT');
+  const total = heat[0].elements.find(e => e.role === 'heat-group-total');
+  assert.strictEqual(total.text, '80　+10', '名前と合計は箱を分けて間をあける');
+  assert.ok(total.y > heat[0].elements.find(e => e.role === 'heat-group').y);
+  // 前回比は増えたら青・減ったら赤（濃いマスの上は明るい青・赤）
+  const C = gas.get('MTG_OPTIONS').colors;
+  assert.strictEqual(total.spans[0].color, C.plus);
+  assert.strictEqual(g.mtgCompactDeltaColor_(-3, false), C.minus);
+  assert.deepStrictEqual(bar[0].elements.filter(e => e.role === 'board-delta').map(e => e.color), [C.plus]);
   const cells = heat[0].elements.filter(e => e.role === 'heat-cell');
   // 1行目は箱を分ける：左に No と前回比、右に金額（右寄せ）。その下に名前
   assert.deepStrictEqual(cells.map(e => e.text), ['顧客情報活用パッケージ', '店舗オペレーション効率化', '生成AI 活用']);
