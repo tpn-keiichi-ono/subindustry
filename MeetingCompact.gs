@@ -667,7 +667,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
       });
       return {gr, rows};
     });
-    const top = S.top - 4;
+    const top = S.top - 12;   // リード文は1行なので、表を少し上から始める（1枚に収める）
     const bottom = S.bottom;
     const pages = [];
     let el = null;
@@ -697,8 +697,8 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
     };
     nextCol();
     blocks.forEach(b => {
-      // まとまりの見出しと最初の2行が入らなければ次の列から（入れば、残りは列の終わりで分けて「（続き）」）
-      const first = headH + 1 + b.rows.slice(0, 2).reduce((t, r) => t + r.h, 0);
+      // まとまりの見出しと最初の行が入らなければ次の列から（入れば、残りは列の終わりで分けて「（続き）」。列の下をあまらせない）
+      const first = headH + 1 + b.rows.slice(0, 1).reduce((t, r) => t + r.h, 0);
       if (y > top && y + first > bottom) nextCol();
       header(b.gr);
       b.rows.forEach((r, i) => {
@@ -729,9 +729,10 @@ function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
     return pages;
   };
   // 1ページに入る並べ方を、ゆったりしたものから順に試す（字は 7pt より小さくしない）。どれも入らなければ、いちばん詰めたもの
-  // 行の高さは字の 1.4 倍より詰めない（スライドで重なる）。1ページに入らなければ、3列・7pt のまま次のページに続ける
-  const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4]];
-  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 7, 1.4);
+  // 行の高さは字の 1.4 倍より詰めない（スライドで重なる）。1ページに入るまで字を小さくする（5pt まで。2026/12/09：1枚に収める）。
+  // それでも入らなければ、いちばん小さい字のまま次のページに続ける
+  const tries = [[2, 7.5, 1.5], [2, 7, 1.45], [3, 7.5, 1.45], [3, 7, 1.4], [3, 6.5, 1.4], [3, 6, 1.4], [3, 5.5, 1.4], [3, 5, 1.4]];
+  const pages = tries.map(([cols, size, f]) => layout(cols, size, f)).find(list => list.length === 1) || layout(3, 5, 1.4);
   const ranked = groups.reduce((all, gr) => all.concat(gr.items), []).filter(it => valueOf(it.no) > 0)
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
@@ -802,13 +803,13 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     const gapY = 2;
     // 凡例はリード文の行の右に置き（リード文は1行で短い）、マスの高さを取る
     const legendH = 0;
-    const top = S.top - 4 + legendH;
+    const top = S.top - 12 + legendH;   // リード文は1行なので、マスを少し上から始める
     const rowH = Math.min(48, (S.bottom - top - gapY * (part.length - 1)) / lines);
     const cellW = (S.w - nameW - 4 - gapX * (per - 1)) / per;
     const el = [];
     // 凡例：色の濃さ（0・最大）と前回比
     const lx = S.x + S.w - 250;
-    const ly = S.top - 20;
+    const ly = S.top - 41;   // 凡例はリード文の行の右（リード文は短い）
     el.push(mtgBox_(lx - P / 2, ly - 3, 120 + P, 14, 'A＋B の ' + fy + '売上（百万円）', {size: 7.5, color: c.sub, align: 'END', role: 'legend'}));
     [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => {
       el.push({type: 'box', x: lx + 124 + i * 14, y: ly, w: 13, h: 8, fill: i ? mix(light, c.greenDark, Math.sqrt(t)) : c.white,
@@ -816,7 +817,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     });
     el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
     // シナリオの名前の字：どのマスでも全文が入る大きさ（7pt から minSize まで。ページの中のマスは同じ大きさ）
-    const headLineH = 9.5;
+    const headLineH = 9;
     const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
     // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
     const nameRoom = cellW + P - 3;   // マスの左右に 1.5pt ずつあける
@@ -866,15 +867,15 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         // 文字は上揃え（どのマスも1行目の位置をそろえる）。上揃えの箱は上に余白（topInset）が付くので、その分だけ箱を上に出す（箱は透明）
         el.push(mtgBox_(x - P / 2 + 1.5, cy - topInset + 2, nameRoom, rowH - 1 + topInset - 2, text, {size: nameSize, color: ink, role: 'heat-cell', lineSpacing: 90, valign: 'TOP',
           spans: [{start: 0, end: it.no.length, size: 6.5, bold: true},
-            {start: valueStart, end: valueStart + value.length, size: v > 0 ? 8.5 : 7, bold: v > 0},
+            {start: valueStart, end: valueStart + value.length, size: v > 0 ? 8 : 6.5, bold: v > 0},
             {start: valueStart + value.length, end: headLine.length, size: 6.5, bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}]}));
       });
       y += h + gapY;
     });
     return el;
   };
-  // 1枚に収める（名前は全文。入る大きさまで小さくする：7pt から 5.5pt）。5.5pt でも入らなければ、サブインダストリーを分けて2〜3ページ
-  // （空のページにしない。2026/12/09：実データの 87シナリオで名前が入らず、中身の無いページになった）
+  // 1枚に収める（名前は全文。入る大きさまで小さくする：7pt から 4pt。2026/12/09）。4pt でも入らなければ 4pt のまま出す（空のページにしない。
+  // 実データの 87シナリオで名前が入らず、中身の無いページになった）。サブインダストリーを分けてページを増やす並べ方（split）も残す
   const split = n => {
     const total = groups.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
     const out = [];
@@ -889,7 +890,9 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     out.push(cur);
     return out;
   };
+  const onePage = true;
   let pages = null;
+  if (onePage) pages = [build(groups, 4) || build(groups, 4, true)];
   for (let n = 1; n <= 3 && !pages; n++) {
     const built = split(n).map(part => build(part, 5.5));
     if (built.every(Boolean)) pages = built;

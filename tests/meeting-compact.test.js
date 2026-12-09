@@ -1434,7 +1434,7 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   assert.ok(g.mtgCompactScenarioSlides_([lite]).length === 3);
 });
 
-test('RXシナリオの状況：シナリオが多く名前が長くても、空のページにしない（1ページに入らなければサブインダストリーを分けて続ける）。選択肢の中の改行は空白にする', () => {
+test('RXシナリオの状況：シナリオが多く名前が長くても、1枚に収める（字を小さくする）・空のページにしない。選択肢の中の改行は空白にする', () => {
   const {gas, g} = setup();
   const S = gas.get('MTG_SLIDE');
   const long = '共通シナリオ：\n組合員の本音を起点とした商品開発・組合員獲得手法の変革';
@@ -1443,10 +1443,11 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、空
     scenarioSure: {[String(i + 1).padStart(2, '0') + '-01']: {sure: 10 + i, surePrev: 5}}}));
   assert.strictEqual(g.mtgCompactScenarioItem_('01-01.' + long).name, '共通シナリオ: 組合員の本音を起点とした商品開発・組合員獲得手法の変革', 'NFKC で全角のコロンは半角');
   const heat = plain(g.mtgCompactScenarioHeatGridSlide_(big));
-  assert.ok(heat.length >= 1);
+  assert.strictEqual(heat.length, 1, '1枚');
   assert.strictEqual([].concat.apply([], heat.map(sl => sl.elements.filter(e => e.role === 'heat-cell'))).length, 88, 'すべてのシナリオを出す');
   heat.forEach(sl => assert.ok(sl.elements.some(e => e.role === 'heat-cell'), '空のページは無い'));
   const bar = plain(g.mtgCompactScenarioBoardSlide_(big));
+  assert.strictEqual(bar.length, 1, '1枚');
   assert.strictEqual([].concat.apply([], bar.map(sl => sl.elements.filter(e => e.role === 'board-no'))).length, 88);
   bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.bottom + 0.01, sl.title + '：' + (e.role || e.type))));
 });
