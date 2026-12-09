@@ -602,7 +602,7 @@ function mtgCompactHeadRow_(columns, labels) {
  * 1列に入らないほど長ければ列の終わりで分けて「（続き）」）、1ページに入らなければ次のページ。字は 7pt より小さくしない。
  * サブインダストリーの合計は前のページ（状況・計画進捗）にあるので出さない。summaries は中身か、その一部（mtgCombinedLite_）。options は mtgCompactScenarioSlides_ と同じ
  */
-function mtgCompactScenarioBoardSlide_(summaries, options) {
+function mtgCompactScenarioBoardSlide_(summaries, options, heat) {
   const o = MTG_OPTIONS;
   const S = MTG_SLIDE;
   const c = o.colors;
@@ -630,6 +630,11 @@ function mtgCompactScenarioBoardSlide_(summaries, options) {
   const prevOf = no => (sure[no] ? sure[no].surePrev : 0);
   const max = Math.max.apply(null, [1].concat(groups.reduce((all, gr) => all.concat(gr.items.map(it => valueOf(it.no))), [])));
   const barFill = '#CFE6BF';   // 行の背景の棒（字が読める薄い緑）
+  // ヒートマップの形（heat）：行の背景を棒にせず、行全体を A＋B の大きさの色の濃さで塗る（mtgCompactScenarioHeatSlide_）
+  const hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+  const mix = (a, b, t) => '#' + hex(a).map((v, k) => Math.round(v + (hex(b)[k] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const heatOf = v => mix('#EEF6E8', c.greenDark, Math.sqrt(Math.min(1, v / max)));
+  const darkOf = v => heat && v > 0 && Math.sqrt(v / max) > 0.65;   // 濃い行だけ白い字（中ほどの濃さは黒い字のほうが読める）
   // 並べ方を作る（列の数・字の大きさを変えて試し、1ページに入るものを使う。どれも入らなければ 2列・7.5pt で次のページに続ける）
   const layout = (cols, size, rowFactor) => {
     const colGap = cols > 2 ? 10 : 18;
@@ -693,9 +698,11 @@ function mtgCompactScenarioBoardSlide_(summaries, options) {
         const v = valueOf(r.it.no);
         const has = v > 0;
         const delta = Math.round(v) - Math.round(prevOf(r.it.no));
-        const ink = has ? c.ink : c.faint;
+        const dark = darkOf(v);
+        const ink = dark ? c.white : has ? c.ink : c.faint;
         // 行の背景の棒（A＋B の大きさ。どの行も同じ目盛り）。行の区切りは細い線
-        if (has) el.push({type: 'box', x, y: y + 0.5, w: Math.max(2, trackW * v / max), h: r.h - 1, fill: barFill, shape: 'RECTANGLE', role: 'board-bar'});
+        if (has && heat) el.push({type: 'box', x, y: y + 0.5, w: colW, h: r.h - 1, fill: heatOf(v), shape: 'RECTANGLE', role: 'board-heat'});
+        else if (has) el.push({type: 'box', x, y: y + 0.5, w: Math.max(2, trackW * v / max), h: r.h - 1, fill: barFill, shape: 'RECTANGLE', role: 'board-bar'});
         el.push({type: 'line', x, y: y + r.h, w: colW, h: 0, color: '#E4E4E4', weight: 0.5});
         el.push(mtgBox_(x + 2 - P / 2, y, noW + P, r.h, r.it.no, {size: Math.min(size, 7), bold: has, color: ink, role: 'board-no'}));
         el.push(mtgBox_(x + noW - P / 2, y, nameW + P, r.h, r.lines.join('\n'), {size, color: ink, role: 'board-name', lineSpacing: 95}));
@@ -704,7 +711,7 @@ function mtgCompactScenarioBoardSlide_(summaries, options) {
         // 前回比：変わらなければ書かない（前回は A＋B があって今は無いときは「▲」を出す）
         if (delta) {
           el.push(mtgBox_(bx + valueW - P / 2, y, deltaW + P, r.h, mtgSigned_(delta),
-            {size: Math.min(size, 7), bold: true, color: delta > 0 ? c.greenText : c.dark, align: 'END', role: 'board-delta'}));
+            {size: Math.min(size, 7), bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark, align: 'END', role: 'board-delta'}));
         }
         y += r.h;
       });
@@ -719,17 +726,26 @@ function mtgCompactScenarioBoardSlide_(summaries, options) {
     .sort((a, b) => valueOf(b.no) - valueOf(a.no));
   const all = groups.reduce((t, gr) => t + gr.items.length, 0);
   // リード文は1行（細かい説明は書かない）
-  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。棒と数字は A＋B の想定売上、右は前回比。';
+  const lead = 'A＋B のあるシナリオは ' + ranked.length + '／' + all + '件。' +
+    (heat ? '色が濃いほど A＋B の想定売上が大きい。右は前回比。' : '棒と数字は A＋B の想定売上、右は前回比。');
   const title = 'RXシナリオの状況（A＋B）';
   return pages.map((elements, n) => ({title: title + (pages.length > 1 ? '（' + (n + 1) + '/' + pages.length + 'ページ）' : ''), lead, elements}));
 }
 
 /**
- * 「RXシナリオの状況（A＋B）」のヒートマップの形（2026/12/09。試作。棒グラフの形は mtgCompactScenarioBoardSlide_）：すべての RXシナリオを1枚に並べ、確度 A＋B の想定売上（按分。mtgScenarioSure_）の大きさを
+ * 「RXシナリオの状況（A＋B）」のヒートマップの形（2026/12/09。試作）：棒グラフの形（mtgCompactScenarioBoardSlide_）と同じ並べ方（サブインダストリーのまとまり・
+ * 名前の全文・合計と前回比）で、行の背景を棒ではなく A＋B の大きさの色の濃さで塗る（濃い行は白い字）
+ */
+function mtgCompactScenarioHeatSlide_(summaries, options) {
+  return mtgCompactScenarioBoardSlide_(summaries, options, true);
+}
+
+/**
+ * 「RXシナリオの状況（A＋B）」のヒートマップの形・マス目（2026/12/09。試作。名前は入らないので No と金額だけ。名前つきは mtgCompactScenarioHeatSlide_）：すべての RXシナリオを1枚に並べ、確度 A＋B の想定売上（按分。mtgScenarioSure_）の大きさを
  * 色の濃さで見せる。行はサブインダストリー（シナリオNo の上2桁の順）、行の中はシナリオNo の順。マスには シナリオNo・名前・A＋B の想定売上・前回比。
  * A＋B の無いシナリオは灰色。シナリオが多い行は折り返す。summaries は中身か、その一部（mtgCombinedLite_）。options は mtgCompactScenarioSlides_ と同じ
  */
-function mtgCompactScenarioHeatSlide_(summaries, options) {
+function mtgCompactScenarioHeatGridSlide_(summaries, options) {
   const o = MTG_OPTIONS;
   const S = MTG_SLIDE;
   const c = o.colors;
