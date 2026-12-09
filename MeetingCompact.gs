@@ -839,11 +839,15 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
     // シナリオの名前の字：どのマスでも全文が入る大きさ（7pt から minSize まで。ページの中のマスは同じ大きさ）
     const headLineH = 9.5;   // 1行目（No・金額）の高さ
+    const nameGap = 2;       // 1行目と名前の間（少しあける。2026/12/09）
     const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
     // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
     const nameRoom = cellW - pad * 2 + P;   // 文字の箱の幅（マスの内側の余白を除く。箱の左右の余白 P の分は広げる）
     // 名前の行の高さは字の 1.15 倍（行の間を 90% に詰めている）で見積もる
-    const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.15 <= rowH - gapY - pad * 2 - headLineH));
+    // 名前は改行を入れず、スライドの箱の幅で折り返させる（見積もりで改行すると、まだ入る幅を残して早めに折り返した。2026/12/09）。
+    // 入るかどうかの見積もりは、スライドの字が見積もりより少し狭いので、幅を 1.1 倍にして数える
+    const nameLines = (name, sz) => mtgWrap_(name, nameRoom * 1.1, sz, 9).length;
+    const nameFits = sz => part.every(gr => gr.items.every(it => nameLines(it.name, sz) * sz * 1.15 <= rowH - gapY - pad * 2 - headLineH - nameGap));
     let nameSize = 7;
     while (nameSize > minSize && !nameFits(nameSize)) nameSize -= 0.5;
     if (!nameFits(nameSize) && !force) return null;
@@ -851,6 +855,18 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     const labelOf = gr => (gr.pre ? gr.pre + ' ' : '') + gr.name;
     let labelSize = 8;
     while (groups.some(gr => mtgWrap_(labelOf(gr), nameW, labelSize, 9).length > 1) && labelSize > 6.5) labelSize -= 0.5;
+    // 1行目の字の大きさ（どのマスも同じ）：前回比が3桁などで入らないマスがあれば、金額 → No・前回比の順に小さくする
+    // （スライドの字は見積もりより広いので 1.25 倍で見積もる。2026/12/09：3桁の前回比が金額に重なった）
+    const heads = [];
+    part.forEach(gr => gr.items.forEach(it => {
+      const a = sure[it.no] || {sure: 0, surePrev: 0};
+      const d = Math.round(a.sure) - Math.round(a.surePrev);
+      heads.push({left: it.no + (d ? ' ' + mtgSigned_(d) : ''), value: a.sure > 0 ? mtgAmount_(Math.round(a.sure)) : '—'});
+    }));
+    const headSizes = {value: 9, head: 6};
+    const headsFit = () => heads.every(hd => mtgTextWidth_(hd.left, headSizes.head) * 1.25 + mtgTextWidth_(hd.value, headSizes.value) * 1.25 + 3 <= cellW - pad * 2);
+    while (!headsFit() && headSizes.value > 7.5) headSizes.value -= 0.5;
+    while (!headsFit() && headSizes.head > 5) headSizes.head -= 0.5;
     let y = top;
     part.forEach(gr => {
       const rows = Math.ceil(gr.items.length / per);
@@ -883,17 +899,17 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         const value = v > 0 ? mtgAmount_(Math.round(v)) : '—';
         const left = it.no + (deltaText ? ' ' + deltaText : '');
         // 金額が左の文字とぶつかるなら、金額の字を小さくする
-        let valueSize = v > 0 ? 9 : 6.5;
-        while (valueSize > 7 && mtgTextWidth_(left, 6) * 1.08 + mtgTextWidth_(value, valueSize) * 1.08 + 2 > cellW - pad * 2) valueSize -= 0.5;
+        const valueSize = v > 0 ? headSizes.value : 6.5;
+        const headSize = headSizes.head;
         const h1 = rowH - gapY;
         const textX = x + pad - P / 2;
         const textY = cy + pad - topInset;   // 上揃えの箱の上の余白（topInset）の分だけ上に出す（箱は透明）
         el.push({type: 'box', x, y: cy, w: cellW, h: h1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
           shape: 'RECTANGLE', role: 'heat-fill'});
-        el.push(mtgBox_(textX, textY + 1.5, nameRoom, headLineH + topInset, left, {size: 6, bold: true, color: ink, valign: 'TOP', role: 'heat-no',
+        el.push(mtgBox_(textX, textY + 1.5, nameRoom, headLineH + topInset, left, {size: headSize, bold: true, color: ink, valign: 'TOP', role: 'heat-no',
           spans: deltaText ? [{start: it.no.length + 1, end: left.length, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}] : undefined}));
         el.push(mtgBox_(textX, textY, nameRoom, headLineH + topInset, value, {size: valueSize, bold: v > 0, color: ink, align: 'END', valign: 'TOP', role: 'heat-value'}));
-        el.push(mtgBox_(textX, textY + headLineH, nameRoom, h1 - pad - headLineH + topInset - pad, mtgWrap_(it.name, nameRoom, nameSize, 9).join('\n'),
+        el.push(mtgBox_(textX, textY + headLineH + nameGap, nameRoom, h1 - pad - headLineH - nameGap + topInset - pad, it.name,
           {size: nameSize, color: ink, valign: 'TOP', lineSpacing: 90, role: 'heat-cell'}));
       });
       y += h + gapY;
