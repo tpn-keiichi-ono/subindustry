@@ -805,6 +805,7 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
     el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
     // シナリオの名前の字：どのマスでも全文が入る大きさ（7pt から minSize まで。ページの中のマスは同じ大きさ）
     const headLineH = 9.5;
+    const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
     // 文字の箱はマスの色の四角より左右の余白の分だけ広げる（文字はマスの幅いっぱいに使う）。折り返しは文字の箱の幅で
     const nameRoom = cellW + P - 3;   // マスの左右に 1.5pt ずつあける
     const nameFits = sz => part.every(gr => gr.items.every(it => mtgWrap_(it.name, nameRoom, sz, 9).length * sz * 1.08 <= rowH - 1 - headLineH));
@@ -829,7 +830,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
       const value = mtgAmount_(Math.round(total));
       const deltaText = delta ? '　' + mtgSigned_(delta) : '';
       const text = name + '\n' + value + deltaText;
-      el.push(mtgBox_(S.x, y, nameW, h - 1, text, {size, bold: true, color: c.ink, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group', lineSpacing: 90,
+      el.push({type: 'box', x: S.x, y, w: nameW, h: h - 1, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group-fill'});
+    el.push(mtgBox_(S.x, y - topInset + 2, nameW, h - 1 + topInset - 2, text, {size, bold: true, color: c.ink, role: 'heat-group', lineSpacing: 90, valign: 'TOP',
         spans: [{start: name.length + 1, end: name.length + 1 + value.length, size: 10, bold: true, color: c.ink},
           {start: name.length + 1 + value.length, end: text.length, size: 7, bold: true, color: delta > 0 ? c.greenText : c.dark}]}));
       gr.items.forEach((it, k) => {
@@ -848,7 +850,8 @@ function mtgCompactScenarioHeatGridSlide_(summaries, options) {
         const valueStart = it.no.length + 1;
         el.push({type: 'box', x, y: cy, w: cellW, h: rowH - 1, fill: fillOf(v), line: v > 0 ? undefined : c.line, lineWeight: v > 0 ? undefined : 0.5,
           shape: 'RECTANGLE', role: 'heat-fill'});
-        el.push(mtgBox_(x - P / 2 + 1.5, cy, nameRoom, rowH - 1, text, {size: nameSize, color: ink, role: 'heat-cell', lineSpacing: 90,
+        // 文字は上揃え（どのマスも1行目の位置をそろえる）。上揃えの箱は上に余白（topInset）が付くので、その分だけ箱を上に出す（箱は透明）
+        el.push(mtgBox_(x - P / 2 + 1.5, cy - topInset + 2, nameRoom, rowH - 1 + topInset - 2, text, {size: nameSize, color: ink, role: 'heat-cell', lineSpacing: 90, valign: 'TOP',
           spans: [{start: 0, end: it.no.length, size: 6.5, bold: true},
             {start: valueStart, end: valueStart + value.length, size: v > 0 ? 8.5 : 7, bold: v > 0},
             {start: valueStart + value.length, end: headLine.length, size: 6.5, bold: true, color: dark ? c.white : delta > 0 ? c.greenText : c.dark}]}));
