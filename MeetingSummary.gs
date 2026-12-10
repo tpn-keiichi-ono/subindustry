@@ -6062,26 +6062,30 @@ function mtgSummarySlide_(s, options) {
   // 合計の数字：緑の帯の見出しと、大きな数字・小さな前回比（1行）
   // 列が無い金額は「データなし」（灰色の箱）。前回比は、変更の記録が無ければ「前回比 データなし」
   const versus = delta => vs + (lack.changes ? G : delta);
+  // 報告案件版（6つの箱）は、金額を小数点以下を切り上げた整数で書く（箱に余裕をもって入るように。前回比は切り上げた今と前回の差。2026/12/10）
+  const ceil = v => Math.ceil(v - 1e-9);
+  const amount = withDelta ? v => mtgAmount_(ceil(v)) : mtgAmount_;
+  const diff = withDelta ? (end, start) => mtgSigned_(ceil(end) - ceil(start)) : (end, start) => mtgSigned_(end - start);
   const tiles = [
     {label: '案件数（失注除く）', value: b.endCount + '件', sub: versus(mtgSigned_(b.endCount - b.startCount) + '件')},
     // 案件数・想定売上合計・期待値合計は、シートの行のうち失注の行だけを除いたもの（シートの値そのものを足す）。数え方は出典の行の後ろに注記する
     lack.amount ? {label: mtgAmountTileLabel_(), value: G, gap: true}
-      : {label: mtgAmountTileLabel_(), value: mtgAmount_(b.amountEnd), sub: versus(mtgSigned_(b.amountEnd - b.amountStart))},
+      : {label: mtgAmountTileLabel_(), value: amount(b.amountEnd), sub: versus(diff(b.amountEnd, b.amountStart))},
     lack.weighted ? {label: '期待値合計（失注除く・百万円）', value: G, gap: true}
-      : {label: '期待値合計（失注除く・百万円）', value: mtgAmount_(b.end), sub: versus(mtgSigned_(b.end - b.start))},
-    opt.scenarioTile ? mtgScenarioTile_(s, vs) : {label: '入力内容の確認事項', value: k.alerts + '項目', sub: k.alerts ? k.alertDeals + '案件・責任者 ' + k.owners + '名' : ''}
+      : {label: '期待値合計（失注除く・百万円）', value: amount(b.end), sub: versus(diff(b.end, b.start))},
+    opt.scenarioTile ? mtgScenarioTile_(s, vs, amount, diff) : {label: '入力内容の確認事項', value: k.alerts + '項目', sub: k.alerts ? k.alertDeals + '案件・責任者 ' + k.owners + '名' : ''}
   ];
   // 報告案件版（構成の表）は5つ目に今年度の売上合計（失注除く。FY前半期＋後半期の列。前回比は mtgSalesBridge_。2026/12/04）
   if (withDelta) {
     const sb = s.salesBridge;
     const label = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上合計（失注除く）';
     tiles.push(!s.composition.salesYear || !sb ? {label, value: G, gap: true}
-      : {label, value: mtgAmount_(sb.end), sub: versus(mtgSigned_(sb.end - sb.start))});
+      : {label, value: amount(sb.end), sub: versus(diff(sb.end, sb.start))});
     // 6つ目に粗利合計（失注除く。粗利（百万）の今の値の合計）と前回比（mtgGrossBridge_。前回の時点に粗利の列が無ければ「データなし」）。
     // 列が無いシートは「データなし」。2026/12/10
     const gb = s.grossBridge;
-    tiles.push(s.composition.hasGross && gb ? {label: '粗利合計（失注除く）', value: mtgAmount_(gb.end),
-      sub: gb.known ? versus(mtgSigned_(gb.end - gb.start)) : vs + G}
+    tiles.push(s.composition.hasGross && gb ? {label: '粗利合計（失注除く）', value: amount(gb.end),
+      sub: gb.known ? versus(diff(gb.end, gb.start)) : vs + G}
       : {label: '粗利合計（失注除く）', value: G, gap: true});
   }
   const five = tiles.length > 4;
@@ -6105,12 +6109,19 @@ function mtgSummarySlide_(s, options) {
       }
       const cut = t.sub.lastIndexOf(' ');
       const subText = cut > 0 ? t.sub.slice(0, cut) + '\n' + t.sub.slice(cut + 1) : t.sub;
-      const subSize = 7.5;
-      const vw = mtgTextWidth_(t.value, 15) * 1.04;   // 太字の分
-      const sw = Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize)));
+      // 大きな数字と前回比が箱の左右に余裕をもって入る大きさにする（数字 15pt → 11pt、前回比 7.5pt → 6.5pt。左右に 8pt ずつあける。
+      // 太字・Slides の字幅の分を見込んで、数字の幅は 1.12 倍で見積もる。2026/12/10 に箱からはみ出したため）
+      const room = tw - 16;
+      let size = 15;
+      let subSize = 7.5;
+      const widthOf = () => mtgTextWidth_(t.value, size) * 1.12 + 5 + Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
+      while (widthOf() > room && size > 11) size -= 0.5;
+      while (widthOf() > room && subSize > 6.5) subSize -= 0.5;
+      const vw = mtgTextWidth_(t.value, size) * 1.12;
+      const sw = Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
       const left = x + Math.max(0, (tw - vw - 5 - sw) / 2);
-      el.push(mtgBox_(left - S.padX / 2, top + 14, vw + S.padX, th - 14, t.value, {size: 15, bold: true, color: c.greenDark, role: 'tile-value',
-        spans: [{start: 0, end: t.value.length, size: 15, bold: true, color: c.greenDark}]}));
+      el.push(mtgBox_(left - S.padX / 2, top + 14, vw + S.padX, th - 14, t.value, {size, bold: true, color: c.greenDark, role: 'tile-value',
+        spans: [{start: 0, end: t.value.length, size, bold: true, color: c.greenDark}]}));
       // 前回比の数字は、表の（）と同じ色（増えたら青・減ったら赤・同じなら薄い字。「データなし」は灰色のまま。2026/12/10）
       const at = subText.indexOf('\n') + 1;
       const sign = subText.charAt(at);
@@ -6138,12 +6149,15 @@ function mtgSummarySlide_(s, options) {
 /**
  * サマリーの4つ目の数字「シナリオ見込額（失注除く・百万円）」（報告案件版）。列が無ければ「データなし」。前回比は時点コピーと比べるときだけ（無ければ「前回比 データなし」）
  */
-function mtgScenarioTile_(s, vs) {
+function mtgScenarioTile_(s, vs, amount, diff) {
   const G = MTG_OPTIONS.gapText;
   const label = 'シナリオ見込額（失注除く・百万円）';
   const t = s.scenarioTotal || {end: 0, start: null};
   if (!s.scenarioAmountColumn) return {label, value: G, gap: true};
-  return {label, value: mtgAmount_(t.end), sub: vs + (t.start == null ? G : mtgSigned_(t.end - t.start))};
+  // amount・diff：金額と前回比の書き方（報告案件版のサマリーは小数点以下を切り上げる。無ければいつもの書き方）
+  const fmt = amount || mtgAmount_;
+  const signed = diff || ((end, start) => mtgSigned_(end - start));
+  return {label, value: fmt(t.end), sub: vs + (t.start == null ? G : signed(t.end, t.start))};
 }
 
 /**

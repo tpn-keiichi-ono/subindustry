@@ -956,3 +956,27 @@ test('報告案件版のサマリー：粗利合計の前回比（2026/12/10）�
   const at2 = slide2.elements.findIndex(el => el.role === 'tile' && el.text === '粗利合計');
   assert.strictEqual(slide2.elements[at2 + 2].text, g.mtgVersus_(early).trim() + '\n' + gas.get('MTG_OPTIONS').gapText);
 });
+
+test('報告案件版のサマリーの上の段（2026/12/10）：金額は小数点以下を切り上げた整数で、前回比は切り上げた今と前回の差。大きな数字と前回比は箱の左右に余裕をもって入る', () => {
+  const {gas, g} = setup();
+  const s = summarize(g, '新FMT');
+  const big = Object.assign({}, s, {bridge: Object.assign({}, s.bridge, {endCount: 61, startCount: 45, amountEnd: 3185.6, amountStart: 2533, end: 1429.6, start: 986.6}),
+    scenarioTotal: {end: 6125.8, start: 0.4}});
+  const slide = plain(g.mtgSummarySlide_(big, {states: false, weighted: true, scenarioTile: true}));
+  const values = slide.elements.filter(el => el.role === 'tile-value').map(el => el.text);
+  assert.deepStrictEqual(values.slice(0, 4), ['61件', '3,186', '1,430', '6,126']);
+  const subs = slide.elements.filter(el => el.role === 'tile-sub').map(el => el.text.split('\n')[1]);
+  assert.deepStrictEqual(subs.slice(0, 4), ['+16件', '+653', '+443', '+6,125'], '3,186 − 2,533 = 653・1,430 − 987 = 443・6,126 − 1 = 6,125');
+  // 箱の中に、左右に余裕をもって入る（数字・前回比の箱の内側の字の幅が、箱の幅から両側 8pt を除いた中に入る）
+  const S = gas.get('MTG_SLIDE');
+  const tw = (S.w - 5 * 8) / 6;
+  slide.elements.filter(el => el.role === 'tile-sub').forEach(sub => {
+    const value = slide.elements[slide.elements.indexOf(sub) - 1];
+    const i = Math.floor((value.x + S.padX / 2 - S.x) / (tw + 8));
+    const x = S.x + i * (tw + 8);
+    assert.ok(value.x + S.padX / 2 >= x + 8 - 0.01 && sub.x + sub.w - S.padX / 2 <= x + tw - 8 + 2.01, (i + 1) + 'つ目：' + value.text);
+  });
+  // 前の版の会議サマリ（箱が4つ）は今までどおり小数第1位まで
+  const old = plain(g.mtgSummarySlide_(big));
+  assert.ok(old.elements.some(el => el.role === 'tile-value' && /3,185\.6/.test(el.text)));
+});
