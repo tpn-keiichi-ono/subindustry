@@ -615,6 +615,7 @@ class Sheet {
   getFrozenColumns() { return this.frozenColumns || 0; }
   getFrozenRows() { return this.frozenRows; }
   setColumnWidth(col, width) { this.widths[col] = width; return this; }
+  getColumnWidth(col) { return this.widths[col] || 100; }
   setColumnWidths(start, count, width) {
     for (let i = 0; i < count; i++) this.widths[start + i] = width;
     return this;

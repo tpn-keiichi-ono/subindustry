@@ -84,25 +84,27 @@
 const DIFF_RULES = {
   'スーパー・GMS': {
     headerRow: 2,
-    ranges: ['D3:AF'],
+    ranges: ['D3:AG'],
     requests: true,          // サービスリクエストの選択パネルに出す（「サービスのリクエスト」の列を読む）
     formerNames: ['新FMT']
     // Optional: capture an explicit row span in the row snapshot.
     // , snapshotColumns: 'A:Z'
   },
-  'コンビニ': {headerRow: 2, ranges: ['D3:AF'], requests: true, formerNames: ['新FMT2']},
-  '百貨店': {headerRow: 2, ranges: ['D3:AF'], requests: true},
+  'コンビニ': {headerRow: 2, ranges: ['D3:AG'], requests: true, formerNames: ['新FMT2']},
+  '百貨店': {headerRow: 2, ranges: ['D3:AG'], requests: true},
   // 2026/10/16 に足したサブインダストリー（11シートとも、スーパー・GMS と同じ見出し。見出しの行・追跡範囲も同じ）。
   // 2026/10/26 に列を消してシートは A〜AA の27列になった。追跡範囲 D3:AF はシートの中まで読む（diffRuleRange_）ので、そのままでよい
-  '化粧品・トイレタリー': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  '飲料・食品': {headerRow: 2, ranges: ['D3:AF'], requests: true},
+  // 2026/12/10 に期待値の列の右（N列）に「粗利（百万）」の列を足した（addBusinessMtgGrossProfitColumn()）。右端の「サービスのリクエスト」が AF → AG に
+  // 動いたので、追跡範囲を D3:AF → D3:AG にした（報告フラグは AG → AH で、範囲の外のまま）
+  '化粧品・トイレタリー': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  '飲料・食品': {headerRow: 2, ranges: ['D3:AG'], requests: true},
   // 並びは資料（統合版・統合版（報告用）など）のサブインダストリーの順（2026/11/10 に地方銀行を飲料・食品の次に。並びを変えても setupDiffTracking() は要らない）
-  '地方銀行': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  '自動車販売': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  '住設': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  '電鉄・不動産': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  'エネルギー': {headerRow: 2, ranges: ['D3:AF'], requests: true},
-  '生協': {headerRow: 2, ranges: ['D3:AF'], requests: true}
+  '地方銀行': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  '自動車販売': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  '住設': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  '電鉄・不動産': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  'エネルギー': {headerRow: 2, ranges: ['D3:AG'], requests: true},
+  '生協': {headerRow: 2, ranges: ['D3:AG'], requests: true}
 };
 
 /**

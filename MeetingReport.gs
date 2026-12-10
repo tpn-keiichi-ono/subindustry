@@ -25,10 +25,10 @@ function previewBusinessMtgReportSummaries() {
 }
 
 /**
- * 各サブインダストリーのシート（DIFF_RULES の追跡シート）の MTG_OPTIONS.report.flagColumn（AG）列に、「報告フラグ」の列を足す（エディタから実行。管理者の作業）。
+ * 各サブインダストリーのシート（DIFF_RULES の追跡シート）の MTG_OPTIONS.report.flagColumn（AH。2026/12/10 に粗利の列を足すまでは AG）列に、「報告フラグ」の列を足す（エディタから実行。管理者の作業）。
  * 見出しの行（headerRow）に「報告フラグ」と書き（書式は左の列の見出しと同じ）、その下の行をすべてチェックボックスにする（入力規則だけ。値は書かないので、
  * シートの最後の行は変わらない）。何度実行してもよい：もう「報告フラグ」の列があるシートは、チェックボックスを付け直すだけ（AG 以外の列にあれば、そのまま）。
- * 足さないシート：AG列に何か書いてある（上書きしない）・AG列が追跡範囲（DIFF_RULES の ranges）の中・AF列まで無い（列を増やすと追跡範囲が変わるため）。
+ * 足さないシート：その列に何か書いてある（上書きしない）・その列が追跡範囲（DIFF_RULES の ranges）の中・その左の列まで無い（列を増やすと追跡範囲が変わるため）。
  * 追跡範囲の外なので、チェックしても変更の記録（差分追跡）には残らない。列を増やしたシート（AF列までのシート）は、差分追跡が列の数の変化を
  * 「構成が変わった」として止めるので、足したあとにその場で比較基準を取り直す（diffRebaselineSheet_。列を足すだけなので値は変わらない）。
  * 取り直す前に、まだ記録していない変更（取りこぼし回収の印）があるシートは足さない（取り直すと、その変更が記録されなくなるため）
@@ -88,7 +88,7 @@ function mtgReportAddFlagColumn_(ss, sheet, rule, letter) {
     return from <= col && col <= to;
   });
   if (tracked.length) return letter + '列が追跡範囲（' + tracked.join('・') + '）の中のため、足しませんでした（MTG_OPTIONS.report.flagColumn を範囲の外の列にしてください）。';
-  // 左の列（AF）まで無いシートは、列を増やすと追跡範囲（D3:AF など）が広がって変更の記録の比べ方が変わるので、足さない
+  // 左の列まで無いシートは、列を増やすと追跡範囲（D3:AG など）が広がって変更の記録の比べ方が変わるので、足さない
   if (maxCols < col - 1) return mtgColumnLetter_(col - 1) + '列まで無いため、足しませんでした（今は ' + mtgColumnLetter_(maxCols) + '列まで）。';
   let rebuilt = false;
   if (maxCols < col) {
@@ -121,6 +121,92 @@ function mtgReportAddFlagColumn_(ss, sheet, rule, letter) {
   sheet.setColumnWidth(col, o.report.flagWidth);
   return letter + '列に「' + label + '」の列を足しました（' + (headerRow + 1) + '行目から下をチェックボックスに' +
     (rebuilt ? '。列が増えたので、変更履歴の比較基準を取り直しました' : '') + '）。';
+}
+
+/**
+ * 各サブインダストリーのシート（DIFF_RULES の追跡シート）の「期待値調整済想定売上規模（百万）」の列の右に、「粗利（百万）」の列
+ * （MTG_OPTIONS.columns.grossProfit）を1列挿入する（エディタから実行。管理者の作業。2026/12/10）。
+ * 列は見出しで探す（期待値の列が M列でなくてもよい）。見出しの書式は期待値の列の見出し、2行目から下の書式・入力規則・列の幅は
+ * 想定売上（手入力）の列に合わせる。値は入れない（手で入力する）。何度実行してもよい：もう粗利の列があるシートは足さない。
+ * 列を足すと追跡範囲の右端（サービスのリクエスト）が1列右に動くので、DIFF_RULES の ranges は D3:AG にしてある（このファイルと一緒に test.gs を貼る）。
+ * 足したシートは、その場で変更履歴の比較基準を取り直す（diffRebaselineSheet_。列を足すだけなので値は変わらない）。粗利の列があっても
+ * 比較基準が今の DIFF_RULES と合っていなければ取り直す（貼ったあと、列を足す前に止まったときのやり直し）
+ */
+function addBusinessMtgGrossProfitColumn() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const o = MTG_OPTIONS;
+  const names = mtgTrackedNames_(ss);
+  if (!names.length) throw new Error('追跡しているシート（test.gs の DIFF_RULES）が見つかりません。');
+  const ui = mtgUiOrNull_();
+  const label = o.columns.grossProfit;
+  const after = String(o.columns.weighted).replace(/\s+/g, '');
+  if (ui) {
+    const answer = ui.alert(CRED_OPTIONS.menuTitle, '「' + names.join('」「') + '」の「' + after + '」の列の右に、「' + label + '」の列を挿入します。\n' +
+      'もう「' + label + '」の列があるシートには足しません。シートを編集している人がいない時間に実行してください。よろしいですか？', ui.ButtonSet.YES_NO);
+    if (answer !== ui.Button.YES) return;
+  }
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(30000)) throw new Error('ほかの処理（差分追跡など）が実行中です。少し待ってからもう一度お試しください。');
+  let lines;
+  try {
+    lines = names.map(name => {
+      try {
+        return '「' + name + '」：' + mtgAddGrossProfitColumn_(ss, ss.getSheetByName(name), DIFF_RULES[name]);
+      } catch (error) {
+        console.error(error.stack || String(error));
+        return '「' + name + '」：止まりました（' + (error && error.message || error) + '）。直してから、もう一度実行してください。';
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  const message = '粗利の列\n' + lines.join('\n') + '\n\n「' + label + '」に粗利を入力します（百万円）。粗利の変更も変更履歴に残ります（会議サマリなどの資料には、まだ出しません）。';
+  console.log(message);
+  if (ui) ui.alert(CRED_OPTIONS.menuTitle, message, ui.ButtonSet.OK);
+  return lines;
+}
+
+/** 1つのシートに粗利の列を挿入する（addBusinessMtgGrossProfitColumn。ドキュメントロックの中で呼ぶ）。結果の文 */
+function mtgAddGrossProfitColumn_(ss, sheet, rule) {
+  const o = MTG_OPTIONS;
+  const label = o.columns.grossProfit;
+  const headerRow = rule.headerRow;
+  const maxRows = sheet.getMaxRows();
+  const headers = sheet.getRange(headerRow, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0];
+  const saved = diffSavedState_(sheet);
+  // 比較基準を取り直す（追跡を始めていないシートは取り直さない）。まだ記録していない編集があれば、取り直すと記録されなくなるので知らせる
+  const rebuild = () => {
+    if (!saved) return '';
+    const pending = diffPendingSheetIds_(PropertiesService.getDocumentProperties().getProperties()).indexOf(String(sheet.getSheetId())) >= 0;
+    diffRebaselineSheet_(ss, sheet.getName());
+    return '変更履歴の比較基準を取り直しました' + (pending ? '（まだ記録していなかった編集は、変更履歴に残りません）' : '');
+  };
+  const found = mtgColumnIndex_(headers, 'grossProfit');
+  if (found >= 0) {
+    // もう列がある：比較基準が今の DIFF_RULES・列の数と合っていなければ取り直す
+    const note = diffSameLayout_(sheet, rule, saved) ? '' : rebuild();
+    return '「' + label + '」の列は ' + mtgColumnLetter_(found + 1) + '列にあります（足しませんでした' + (note ? '。' + note : '') + '）。';
+  }
+  const weighted = mtgColumnIndex_(headers, 'weighted');
+  if (weighted < 0) return '「' + String(o.columns.weighted).replace(/\s+/g, '') + '」の見出しが無いため、足しませんでした。';
+  const amount = mtgColumnIndex_(headers, 'amount');
+  const col = weighted + 2;   // 挿入する列（期待値の列の右）
+  sheet.insertColumnAfter(weighted + 1);
+  // 見出し：期待値の列の見出しの書式で「粗利（百万）」
+  const head = sheet.getRange(headerRow, col);
+  sheet.getRange(headerRow, weighted + 1).copyTo(head, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  head.setValue(label);
+  // 見出しより上の行（シートの名前の行など）・下の行：想定売上（手入力）の列の書式・入力規則（無ければ期待値の列の書式）
+  const source = amount >= 0 ? (amount < col - 1 ? amount + 1 : amount + 2) : weighted + 1;
+  if (maxRows > headerRow) {
+    const from = sheet.getRange(headerRow + 1, source, maxRows - headerRow, 1);
+    const to = sheet.getRange(headerRow + 1, col, maxRows - headerRow, 1);
+    from.copyTo(to, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    from.copyTo(to, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+  }
+  if (typeof sheet.getColumnWidth === 'function') sheet.setColumnWidth(col, sheet.getColumnWidth(source));
+  const note = rebuild();
+  return mtgColumnLetter_(col) + '列に「' + label + '」の列を足しました' + (note ? '（' + note + '）' : '') + '。';
 }
 
 /** 列の文字（AG）→ 番号（33） */

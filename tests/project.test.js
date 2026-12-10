@@ -119,13 +119,13 @@ test('本物のシート名の設定：DIFF_RULES・前の名前（formerNames�
   });
 });
 
-test('本物のシートの見出し（2026/10/29 のスーパー・GMS の2行目。P〜U列に FY別の売上、受注月は「受注月(yy/mm)」、売上開始月は無い。A〜AF の32列）に、会議サマリ・リクエストの取り込みが読む列がそろっている', () => {
+test('本物のシートの見出し（2026/10/29 のスーパー・GMS の2行目に、2026/12/10 に N列の「粗利（百万）」を足したもの。Q〜V列に FY別の売上、受注月は「受注月(yy/mm)」、売上開始月は無い。A〜AG の33列）に、会議サマリ・リクエストの取り込みが読む列がそろっている', () => {
   const gas = createGas({realSheetNames: true});
   const mtg = gas.get('MTG_OPTIONS');
   const g = gas.global;
   const headers = ['最終更新日時\n（自動入力）', 'No.', 'サブインダストリー', '得意先', '先方部門', '先方担当役職', '先方担当氏名',
     '案件名', 'RXシナリオ構成', 'サービスパッケージ合算（百万円）', '案件ステータス',
-    '想定売上規模（百万）', '期待値調整済\n想定売上規模（百万）', '受注月\n(yy/mm)', '提案開始月\n(yy/mm)',
+    '想定売上規模（百万）', '期待値調整済\n想定売上規模（百万）', '粗利（百万）', '受注月\n(yy/mm)', '提案開始月\n(yy/mm)',
     'FY26前半期売上（百万）', 'FY26後半期売上（百万）', 'FY27前半期売上（百万）', 'FY27後半期売上（百万）', 'FY28前半期売上（百万）', 'FY28後半期売上（百万）',
     '活動状況', '活動における課題', '次回アクション',
     '商談記録（ＵＲＬ）', 'アカウント責任者部署', 'アカウント責任者', 'BX部署', 'BX担当', '想定される価値創出のケース／期待される導入効果',
@@ -136,20 +136,26 @@ test('本物のシートの見出し（2026/10/29 のスーパー・GMS の2行�
   Object.keys(mtg.columns).filter(key => key !== 'delivery' && key !== 'startMonth' && key !== 'reportFlag').forEach(key =>
     assert.ok(g.mtgColumnIndex_(headers, key) >= 0, '見出し：' + mtg.columns[key]));
   assert.strictEqual(g.mtgColumnIndex_(headers, 'startMonth'), -1);
-  assert.strictEqual(g.mtgColumnIndex_(headers, 'orderMonth'), 13, '受注月は「受注月(yy/mm)」の N列（columnAliases）');
-  // P〜U列（FY別の売上）は資料に含めない
-  assert.deepStrictEqual(headers.map((h, i) => (g.mtgIgnoredHeader_(h) ? i : -1)).filter(i => i >= 0), [15, 16, 17, 18, 19, 20], 'P〜U列だけ');
+  assert.strictEqual(g.mtgColumnIndex_(headers, 'orderMonth'), 14, '受注月は「受注月(yy/mm)」の O列（columnAliases。2026/12/10 に粗利の列を足して N → O）');
+  assert.strictEqual(g.mtgColumnIndex_(headers, 'grossProfit'), 13, '粗利は期待値の右の N列');
+  // N列（粗利。資料に出すまで）と Q〜V列（FY別の売上）は資料に含めない
+  assert.deepStrictEqual(headers.map((h, i) => (g.mtgIgnoredHeader_(h) ? i : -1)).filter(i => i >= 0), [13, 16, 17, 18, 19, 20, 21], 'N列と Q〜V列だけ');
   assert.ok(at('デリバリー担当') < 0 && mtg.columns.delivery === '', 'デリバリー担当の列は無いので使わない設定（入力内容のチェック「デリバリー担当なし」は出さない）');
   mtg.required.forEach(label => assert.ok(g.mtgHeaderIndex_(headers, label) >= 0, '必須項目：' + label));
   assert.strictEqual(at(mtg.columns.owner), headers.indexOf('アカウント責任者'), '「アカウント責任者部署」と取り違えない');
   const stamp = g.diffNormalizeStampHeader_(gas.get('DIFF_OPTIONS').stampHeader);
   assert.deepStrictEqual(headers.map((h, i) => (g.diffNormalizeStampHeader_(h) === stamp ? i : -1)).filter(i => i >= 0), [0], '最終更新日時はA列の1つだけ');
-  // 差分追跡の範囲（D3:AF）に、会議サマリが前回の値を見る列（得意先〜サービスのリクエスト）が入っている
+  // 差分追跡の範囲（D3:AG。2026/12/10 に粗利の列を足して AF → AG）に、会議サマリが前回の値を見る列（得意先〜サービスのリクエスト）が入っている。
+  // 右端（AG）がサービスのリクエストで、報告フラグ（AH）は範囲の外
   const rule = gas.get('DIFF_RULES')['スーパー・GMS'];
-  assert.deepStrictEqual(JSON.parse(JSON.stringify([rule.headerRow, rule.ranges])), [2, ['D3:AF']]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([rule.headerRow, rule.ranges])), [2, ['D3:AG']]);
+  assert.strictEqual(headers.length, 33, 'A〜AG');
+  assert.strictEqual(headers[32], 'サービスのリクエスト', 'AG列（追跡範囲の右端）');
+  assert.strictEqual(mtg.report.flagColumn, 'AH', '報告フラグは追跡範囲の外の AH');
+  Object.keys(gas.get('DIFF_RULES')).forEach(name => assert.deepStrictEqual(JSON.parse(JSON.stringify(gas.get('DIFF_RULES')[name].ranges)), ['D3:AG'], name));
   ['customer', 'project', 'status', 'amount', 'weighted', 'orderMonth', 'activity', 'scenario'].forEach(key => assert.ok(g.mtgColumnIndex_(headers, key) + 1 >= 4, key));
   assert.strictEqual(g.mtgColumnIndex_(headers, 'scenario'), 8, 'RXシナリオ構成は I列（案件名の右）');
-  // RXシナリオのポートフォリオ（本物は使う）：シナリオ金額は J列、今年度（FY26）の売上は P・Q列（FY27 からは R・S列）
+  // RXシナリオのポートフォリオ（本物は使う）：シナリオ金額は J列、今年度（FY26）の売上は Q・R列（FY27 からは S・T列。2026/12/10 に粗利の列を足して1列右へ）
   assert.strictEqual(mtg.portfolio.enabled, true);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(mtg.portfolio.pages)), ['progress'], '② ヒートマップ・③ ポートフォリオ図は一旦出さない（2026/11/04）');
   assert.strictEqual(mtg.exportPptx, false, 'PowerPoint（.pptx）は作らない（2026/11/05。作るときはスクリプトのプロパティ MTG_EXPORT_PPTX を true に）');
@@ -160,14 +166,14 @@ test('本物のシートの見出し（2026/10/29 のスーパー・GMS の2行�
   assert.strictEqual(g.mtgColumnIndex_(headers, 'scenarioAmount'), 9, 'シナリオ金額（サービスパッケージ合算）は J列');
   const pattern = new RegExp(mtg.portfolio.salesHeader);
   const sales = year => headers.map((h, i) => ((pattern.exec(g.credNormalize_(h)) || [])[1] === year ? i : -1)).filter(i => i >= 0);
-  assert.deepStrictEqual([sales('26'), sales('27'), sales('28')], [[15, 16], [17, 18], [19, 20]]);
+  assert.deepStrictEqual([sales('26'), sales('27'), sales('28')], [[16, 17], [18, 19], [20, 21]]);
   // コンビニ・地方銀行・生協は「RXシナリオ構成（サービス）」（columnAliases で読む）
   assert.strictEqual(g.mtgColumnIndex_(headers.map(h => (h === 'RXシナリオ構成' ? 'RXシナリオ構成（サービス）' : h)), 'scenario'), 8);
-  assert.ok(headers.length <= 32, 'AF 列まで（追跡範囲 D3:AF。シートが狭くても、追跡範囲はシートの中まで読む。diffRuleRange_）');
+  assert.ok(headers.length <= 33, 'AG 列まで（追跡範囲 D3:AG。シートが狭くても、追跡範囲はシートの中まで読む。diffRuleRange_）');
   // サービスリクエストの取り込み（ServiceManagement.gs）が読む列も、見出しがちょうど1つずつある（列を足しても見出しで探すのでずれない）
   const svc = gas.get('SVC_OPTIONS');
   svc.sourceHeaders.concat(svc.sourceOptionalHeaders).forEach(label => assert.strictEqual(g.taskHeaderCount_(headers, label), 1, 'リクエストの取り込み：' + label));
-  assert.strictEqual(headers.indexOf('サービスのリクエスト') + 1, 32, 'サービスのリクエストは AF列（追跡範囲 D3:AF の中）');
+  assert.strictEqual(headers.indexOf('サービスのリクエスト') + 1, 33, 'サービスのリクエストは AG列（追跡範囲 D3:AG の中。2026/12/10 に粗利の列を足して AF → AG）');
 });
 
 test('本物の設定：11のサブインダストリーのシート（2026/10/16 にスーパー・GMS と同じ見出しにそろえた）を、同じ見出しの行・追跡範囲で追跡し、リクエストも読む', () => {
@@ -176,7 +182,7 @@ test('本物の設定：11のサブインダストリーのシート（2026/10/1
   const subs = ['スーパー・GMS', 'コンビニ', '百貨店', '化粧品・トイレタリー', '飲料・食品', '地方銀行', '自動車販売', '住設', '電鉄・不動産', 'エネルギー', '生協'];
   assert.deepStrictEqual(Object.keys(rules), subs);
   subs.forEach(name => assert.deepStrictEqual(JSON.parse(JSON.stringify([rules[name].headerRow, rules[name].ranges, rules[name].requests])),
-    [2, ['D3:AF'], true], name));
+    [2, ['D3:AG'], true], name));
 });
 
 test('本物の設定：クレデンシャル・オファリング履歴の管理・登録は一旦使わない（CRED_OPTIONS.enabled: false）', () => {

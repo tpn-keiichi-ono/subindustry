@@ -458,6 +458,7 @@ test('diagnoseBusinessMtgScenarioAmount：シナリオ見込額の前回比を�
 test('addBusinessMtgReportFlagColumn：各シートの AG列に「報告フラグ」の見出しとチェックボックスを足す（値は書かない）。2回目は付け直すだけ', () => {
   const gas = createGas();
   const g = gas.global;
+  gas.get('MTG_OPTIONS').report.flagColumn = 'AG';   // 粗利の列を足す前（2026/12/10 まで）の並び：A〜AF の32列で、報告フラグは AG
   // 本物と同じく、最終更新日時は A列（AG列は空ける）
   const plainHeaders = Object.assign({}, HEADERS);
   delete plainHeaders.reportFlag;
@@ -498,6 +499,7 @@ test('addBusinessMtgReportFlagColumn：各シートの AG列に「報告フラ�
 test('addBusinessMtgReportFlagColumn：AF列まで無いシート・追跡範囲の中の列には足さない', () => {
   const gas = createGas();
   const g = gas.global;
+  gas.get('MTG_OPTIONS').report.flagColumn = 'AG';
   // 本物と同じく、最終更新日時は A列（AG列は空ける）
   const plainHeaders = Object.assign({}, HEADERS);
   delete plainHeaders.reportFlag;
@@ -527,6 +529,7 @@ function realLayout() {
   const sheet = gas.addSheet('新FMT', [row({}).slice(0, 32), header, deal], {rows: 10, columns: 32});
   gas.addSheet('新FMT2', [row({}).slice(0, 32), header], {rows: 10, columns: 32});
   g.setupDiffTracking();
+  gas.get('MTG_OPTIONS').report.flagColumn = 'AG';   // 粗利の列を足す前の並び（A〜AF の32列）では、報告フラグは AG
   return {gas, g, sheet};
 }
 
@@ -818,4 +821,53 @@ test('前回の宿題事項：「宿題事項」シートが無ければ、名�
   const only = setup({edits: false});
   only.gas.addSheet('INDEX_会議資料', [['日付', '会議名', '新FMT'], ['2026/10/16', 'RX Business Meeting', 'x']], {rows: 5, columns: 3});
   assert.match(texts(plain(only.g.mtgReportSlides_(summarize(only.g, '新FMT')))[1]).join('\n'), /前回の会議の宿題事項はデータなし/);
+});
+
+test('addBusinessMtgGrossProfitColumn（2026/12/10）：期待値の列の右に「粗利（百万）」の列を挿入し、追跡範囲を D3:AG にした差分追跡をその場で取り直す。2回目は足さない。資料の「その他更新」に出さない', () => {
+  const {gas, g, sheet} = realLayout();
+  const rules = gas.get('DIFF_RULES');
+  // 本物の流れ：test.gs（追跡範囲 D3:AG）を貼ってから関数を実行する。貼った直後は比較基準と範囲が違うので、編集は記録されずに待つ
+  Object.keys(rules).forEach(name => { rules[name].ranges = ['D3:AG']; });
+  const colOf = label => sheet.getRange(2, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0].findIndex(h => g.credNormalize_(h) === g.credNormalize_(label)) + 1;
+  const weightedCol = colOf(HEADERS.weighted);
+  const monthCol = colOf(HEADERS.orderMonth);
+  assert.strictEqual(monthCol, weightedCol + 1, '受注月は期待値の右');
+  sheet.getRange(3, monthCol).setValue('2027/01');
+  const result = plain(g.addBusinessMtgGrossProfitColumn());
+  assert.deepStrictEqual(result, [
+    '「新FMT」：' + g.mtgColumnLetter_(weightedCol + 1) + '列に「粗利（百万）」の列を足しました（変更履歴の比較基準を取り直しました）。',
+    '「新FMT2」：' + g.mtgColumnLetter_(weightedCol + 1) + '列に「粗利（百万）」の列を足しました（変更履歴の比較基準を取り直しました）。'
+  ]);
+  assert.strictEqual(sheet.getMaxColumns(), 33);
+  assert.strictEqual(colOf('粗利（百万）'), weightedCol + 1, '期待値の右');
+  assert.strictEqual(colOf(HEADERS.orderMonth), monthCol + 1, '受注月は1列右へ');
+  assert.strictEqual(sheet.getRange(3, monthCol + 1).getValue(), '2027/01', '値も一緒に動く');
+  assert.strictEqual(sheet.getRange(3, weightedCol + 1).getValue(), '', '粗利の値は入れない');
+  // 差分追跡は止まらずに続く：粗利の入力も変更履歴に残る
+  const before = gas.ss.getSheetByName(gas.get('DIFF_OPTIONS').logSheet).getLastRow();
+  g.recordDiffEdit(gas.edit(sheet, g.mtgColumnLetter_(weightedCol + 1) + '3', 12));
+  const log = gas.ss.getSheetByName(gas.get('DIFF_OPTIONS').logSheet);
+  assert.strictEqual(log.getLastRow(), before + 1, '粗利の入力が記録される');
+  assert.strictEqual(g.credNormalize_(log.getRange(log.getLastRow(), 6).getValue()), g.credNormalize_('粗利（百万）'));
+  // 資料：粗利だけを直した案件は「その他更新」に出ない（ignoreHeaders）。ほかの列は見出しで読むので位置が変わっても読める
+  const s = summarize(g, '新FMT');
+  assert.ok(!s.changes.some(ch => ch.category === 'updated' && (ch.columns || []).some(c => /粗利/.test(c))), '粗利の変更は資料の変化に出さない');
+  assert.strictEqual(s.reported.length + 0 >= 0, true);
+  // 2回目：もうあるので足さない（比較基準も合っているので取り直さない）
+  assert.strictEqual(plain(g.addBusinessMtgGrossProfitColumn())[0], '「新FMT」：「粗利（百万）」の列は ' + g.mtgColumnLetter_(weightedCol + 1) + '列にあります（足しませんでした）。');
+  assert.strictEqual(sheet.getMaxColumns(), 33);
+  // いいえなら何もしない
+  gas.confirmAnswer = 'NO';
+  assert.strictEqual(g.addBusinessMtgGrossProfitColumn(), undefined);
+});
+
+test('addBusinessMtgGrossProfitColumn：期待値の見出しが無いシートには足さない（ほかのシートは足す）', () => {
+  const {gas, g} = realLayout();
+  const other = gas.ss.getSheetByName('新FMT2');
+  const col = other.getRange(2, 1, 1, other.getMaxColumns()).getDisplayValues()[0].findIndex(h => g.credNormalize_(h) === g.credNormalize_(HEADERS.weighted)) + 1;
+  other.getRange(2, col).setValue('別の見出し');
+  const result = plain(g.addBusinessMtgGrossProfitColumn());
+  assert.match(result[0], /列に「粗利（百万）」の列を足しました/);
+  assert.strictEqual(result[1], '「新FMT2」：「期待値調整済想定売上規模（百万）」の見出しが無いため、足しませんでした。');
+  assert.strictEqual(other.getMaxColumns(), 32);
 });
