@@ -6111,7 +6111,12 @@ function mtgSummarySlide_(s, options) {
       const left = x + Math.max(0, (tw - vw - 5 - sw) / 2);
       el.push(mtgBox_(left - S.padX / 2, top + 14, vw + S.padX, th - 14, t.value, {size: 15, bold: true, color: c.greenDark, role: 'tile-value',
         spans: [{start: 0, end: t.value.length, size: 15, bold: true, color: c.greenDark}]}));
-      el.push(mtgBox_(left + vw + 5 - S.padX / 2, top + 14, sw + 2 + S.padX, th - 14, subText, {size: subSize, color: c.muted, role: 'tile-sub', lineSpacing: 90}));
+      // 前回比の数字は、表の（）と同じ色（増えたら青・減ったら赤・同じなら薄い字。「データなし」は灰色のまま。2026/12/10）
+      const at = subText.indexOf('\n') + 1;
+      const sign = subText.charAt(at);
+      const deltaColor = sign === '+' ? c.plus : sign === '▲' ? c.minus : sign === '±' ? c.faint : null;
+      el.push(mtgBox_(left + vw + 5 - S.padX / 2, top + 14, sw + 2 + S.padX, th - 14, subText, {size: subSize, color: c.muted, role: 'tile-sub', lineSpacing: 90,
+        spans: at > 0 && deltaColor ? [{start: at, end: subText.length, color: deltaColor}] : undefined}));
       return;
     }
     const text = t.value + (t.sub ? '　' + t.sub : '');

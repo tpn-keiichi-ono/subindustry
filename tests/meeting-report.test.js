@@ -942,6 +942,9 @@ test('報告案件版のサマリー：粗利合計の前回比（2026/12/10）�
   const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
   const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === '粗利合計');
   assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['50', g.mtgVersus_(s).trim() + '\n+20']);
+  // 上の段の前回比の数字も、表の（）と同じ色（増えたら青）
+  const sub = slide.elements[at + 2];
+  assert.deepStrictEqual(sub.spans.map(sp => [sub.text.slice(sp.start, sp.end), sp.color]), [['+20', gas.get('MTG_OPTIONS').colors.plus]]);
   // 表の粗利の列も、値の右の（）に前回比（A社・C社とも C のまとまり）
   const table = slide.elements.find(el => el.type === 'table');
   const gross = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0).cells[5].text;
