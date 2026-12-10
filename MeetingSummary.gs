@@ -5934,7 +5934,8 @@ function mtgSummarySlide_(s, options) {
   // 前回比は列に分けず、値の右に（）で書く（件数・期待値・今年度の売上・粗利。2026/12/10 までは件数・期待値の前回比の列があった）
   const withDelta = !!opt.weighted && !withStates && !!s.composition;
   // 列：今回のステータス・件数・期待値・変化のあった案件・今年度の売上・粗利（いちばん右。2026/12/10）
-  const columns = mtgTableWidths_(withDelta ? [156, 58, 66, S.w - 412, 66, 66] : [176, 52, 58, S.w - 286]);
+  // 変化のあった案件の列は、前回比の列があったときと同じ幅のまま（S.w - 448）。前回比の列の分は数字の列に分ける（値の右の（）が入るように）
+  const columns = mtgTableWidths_(withDelta ? [156, 62, 76, S.w - 448, 77, 77] : [176, 52, 58, S.w - 286]);
   const namesW = columns[3];
   const salesYear = withDelta ? s.composition.salesYear : null;
   // 値（前回比）のセル：前回比は値の右に（）で、増えたら青・減ったら赤・同じなら薄い字（太字にしない）。delta が null なら値だけ
