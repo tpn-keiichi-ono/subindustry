@@ -380,7 +380,7 @@ function mtgReportItems_(table, changed) {
       nextAction: d.nextAction};
     // 課題・活動状況・次回アクションの前回：記録（スナップショット・時点コピー・変更の記録）に無ければ undefined（帯は「データなし」）
     const text = key => (base && base[key] != null ? String(base[key]) : undefined);
-    return Object.assign({}, d, {hasOwner: !!table.has.owner, hasBx: !!table.has.bx, isNew: !base, prevStatus: base ? base.status || '' : '', prevWeighted: base ? base.weighted : null,
+    return Object.assign({}, d, {hasOwner: !!table.has.owner, hasBx: !!table.has.bx, hasGrossProfit: !!table.has.grossProfit, isNew: !base, prevStatus: base ? base.status || '' : '', prevWeighted: base ? base.weighted : null,
       prevMonthText: base ? base.monthText || '' : '', prevActivity: text('activity'), prevIssue: text('issue'), prevNextAction: text('nextAction')});
   });
 }
@@ -747,30 +747,39 @@ function mtgReportStatus_(b, item) {
   return el;
 }
 
-/** 左の列の3つ目：期待値（百万円。1行目に今の値と、その右に前回からの増減（色付きの字）・2行目に前回の値と想定売上） */
+/**
+ * 左の列の3つ目：期待値（百万円）。1行目に今の値と、その右に前回からの増減（色付きの字）、2行目に前回の値、3行目に想定売上と粗利
+ * （2026/12/10 に粗利を足した。シートに粗利の列が無ければ想定売上だけ。粗利が空なら「未入力」）
+ */
 function mtgReportValue_(b, item) {
   const c = MTG_OPTIONS.colors;
   const R = MTG_OPTIONS.report;
-  const S = MTG_SLIDE;
   const L = mtgReportLayout_();
   const now = item.weighted == null ? MTG_OPTIONS.blankText : mtgAmount_(item.weighted);
   const delta = item.isNew || item.weighted == null || item.prevWeighted == null ? null : item.weighted - item.prevWeighted;
   const rounded = delta == null ? null : Math.round(delta * 10) / 10;
-  const second = '前回：' + (item.isNew ? R.newText : mtgAmount_(item.prevWeighted)) + '　／　想定売上：' + mtgAmount_(item.amount);
-  // 行ごとに高さを決めた箱に分け、上下の中央に置く（数字の行と、その下の「前回」の行）
+  const prev = '前回：' + (item.isNew ? R.newText : mtgAmount_(item.prevWeighted));
+  const amounts = '想定売上：' + mtgAmount_(item.amount) +
+    (item.hasGrossProfit ? '　／　粗利：' + (item.grossProfit == null ? MTG_OPTIONS.blankText : mtgAmount_(item.grossProfit)) : '');
+  // 行ごとに高さを決めた箱に分け、上下の中央に置く（数字の行と、その下の「前回」の行・想定売上と粗利の行）
   const rowH = 13;
   const y1 = b.y + L.head + 5;   // 枠の見出し（下端は枠の上から約 17pt）にバッジがかからないように下げる
   const y2 = y1 + rowH;
-  let sub = R.subSize;   // 省略しない：1行に入らなければ小さくする
-  while (sub > R.minSize && mtgWrap_(second, b.w, sub, 2).length > 1) sub -= 0.5;
+  const y3 = y2 + rowH - 1;
+  let sub = R.subSize;   // 省略しない：1行に入らなければ小さくする（2行目・3行目は同じ大きさ）
+  while (sub > R.minSize && [prev, amounts].some(t => mtgWrap_(t, b.w, sub, 2).length > 1)) sub -= 0.5;
   // 前回からの増減は、数字の右に色付きの字で（増 = 青「+20」・減 = 赤「▲12」・同じ = 灰色「±0」。数字と同じ大きさ）
   const deltaText = rounded == null ? '' : '　' + mtgSigned_(rounded);
   const first = now + deltaText;
   const spans = [{start: 0, end: now.length, bold: true, color: item.weighted == null ? c.faint : c.ink}];
   if (deltaText) spans.push({start: now.length, end: first.length, bold: true, color: rounded > 0 ? c.plus : rounded < 0 ? c.minus : c.faint});
+  // 粗利の数字は想定売上と同じ字（未入力は薄い字）
+  const grossAt = amounts.indexOf('粗利：');
+  const amountSpans = grossAt >= 0 && item.grossProfit == null ? [{start: grossAt + 3, end: amounts.length, color: c.faint}] : undefined;
   return [mtgReportFrame_(b.x, b.y, b.w, b.h, '期待値（百万円）'),
     mtgBox_(b.x, y1, b.w, rowH, first, {size: R.boxSize, color: c.ink, spans, valign: 'MIDDLE', role: 'report-value'}),
-    mtgBox_(b.x, y2, b.w, rowH, second, {size: sub, color: c.muted, valign: 'MIDDLE', role: 'report-value'})];
+    mtgBox_(b.x, y2, b.w, rowH, prev, {size: sub, color: c.muted, valign: 'MIDDLE', role: 'report-value'}),
+    mtgBox_(b.x, y3, b.w, rowH, amounts, {size: sub, color: c.muted, valign: 'MIDDLE', role: 'report-value', spans: amountSpans})];
 }
 
 /**

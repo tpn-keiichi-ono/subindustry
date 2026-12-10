@@ -4223,6 +4223,7 @@ function mtgReadDeals_(sheet, rule) {
       kind: mtgStatusKind_(status),
       amount: mtgCellNumber_(value('amount')),
       weighted: mtgCellNumber_(value('weighted')),
+      grossProfit: mtgCellNumber_(value('grossProfit')),   // 粗利（百万）（2026/12/10 に足した列。報告案件の期待値の枠に出す）
       orderMonth: mtgMonth_(value('orderMonth')),
       orderMonthText: text('orderMonth'),
       startMonth: mtgMonth_(value('startMonth')),
