@@ -117,7 +117,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   // 件数・期待値は今の構成（失注を除くすべての案件。変化の無い案件も数える）、その右に前回比の件数・期待値（前回のステータスのまとまりで数えた構成との差）。
   // いちばん下に合計（上の案件数・期待値合計と前回比）。2026/12/04。初めての資料（直近14日間）は前回比の見出しが「増減」
   assert.deepStrictEqual(table.rows[0].cells.map(cell => cell.text),
-    ['今回のステータス', '件数', '期待値', '増減\n件数', '増減\n期待値', '変化のあった案件（期待値順。（）は変わったこと）', 'FY' + g.mtgFiscalYearKey_(new Date()) + '\n売上']);
+    ['今回のステータス', '件数', '期待値', '増減\n件数', '増減\n期待値', '変化のあった案件（期待値順。（）は変わったこと）', 'FY' + g.mtgFiscalYearKey_(new Date()) + '\n売上', '粗利']);
   const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
   const nums = label => [1, 2, 6, 3, 4].map(i => rowOf(label).cells[i].text);
   // 今年度の売上の列が無いシートなので、売上は灰色の「データなし」
@@ -127,6 +127,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.deepStrictEqual(nums('D'), ['1件', '6', G, '±0件', '±0'], 'B社：変化なし');
   assert.deepStrictEqual(nums('合計'), [s.bridge.endCount + '件', '96', G, '±0件', '+20']);
   assert.strictEqual(rowOf('B').cells[6].fill, gas.get('MTG_OPTIONS').colors.gap);
+  assert.strictEqual(rowOf('B').cells[7].fill, gas.get('MTG_OPTIONS').colors.gap, '粗利の列が無いシートは粗利も「データなし」');
   assert.deepStrictEqual([s.bridge.end, s.bridge.end - s.bridge.start], [96, 20], '合計の行は上の期待値合計と前回比');
   assert.ok(table.columns.reduce((x, y) => x + y, 0) <= gas.get('MTG_SLIDE').w + 0.01, '表がページの幅に入る');
   assert.match(texts(summaryOf(slides)).find(t => /の動き/.test(t)), /^期待値の構成と/);
@@ -896,4 +897,19 @@ test('報告案件の粗利：シートの「粗利（百万）」の列を読�
   sheet.getRange('V3').setValue(32);
   const s = summarize(g, '新FMT');
   assert.deepStrictEqual(plain(s.reported).map(d => [d.customer, d.hasGrossProfit, d.grossProfit]), [['A社', true, 32], ['C社', true, null]]);
+});
+
+test('報告案件版のサマリー（2026/12/10）：いちばん右に粗利の列（ステータスのまとまりごとの今の粗利。失注除く・空は 0）と合計', () => {
+  const {gas, g, sheet} = setup({edits: false});
+  sheet.getRange('V2').setValue('粗利（百万）');
+  sheet.getRange('V3').setValue(32);
+  sheet.getRange('V4').setValue(8);
+  const s = summarize(g, '新FMT');
+  assert.deepStrictEqual([s.composition.hasGross, s.composition.grossTotal], [true, 40]);
+  const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
+  const table = slide.elements.find(el => el.type === 'table');
+  assert.strictEqual(table.rows[0].cells[7].text, '粗利');
+  const cell = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0).cells[7].text;
+  assert.deepStrictEqual([cell('C'), cell('D'), cell('A'), cell('合計')], ['32', '8', '—', '40'], 'A社・C社（C）は 32＋空、B社（D）は 8');
+  assert.ok(table.columns.reduce((x, y) => x + y, 0) <= gas.get('MTG_SLIDE').w + 0.01, '表がページの幅に入る');
 });
