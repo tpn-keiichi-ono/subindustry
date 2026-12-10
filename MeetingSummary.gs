@@ -5986,6 +5986,9 @@ function mtgSummarySlide_(s, options) {
     const label = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上合計（失注除く）';
     tiles.push(!s.composition.salesYear || !sb ? {label, value: G, gap: true}
       : {label, value: mtgAmount_(sb.end), sub: versus(mtgSigned_(sb.end - sb.start))});
+    // 6つ目に粗利合計（失注除く。粗利（百万）の今の値の合計。前回比は出さない。列が無いシートは「データなし」。2026/12/10）
+    tiles.push(s.composition.hasGross ? {label: '粗利合計（失注除く）', value: mtgAmount_(s.composition.grossTotal)}
+      : {label: '粗利合計（失注除く）', value: G, gap: true});
   }
   const five = tiles.length > 4;
   const tw = (S.w - (tiles.length - 1) * 8) / tiles.length;
@@ -5993,8 +5996,10 @@ function mtgSummarySlide_(s, options) {
   tiles.forEach((t, i) => {
     const x = S.x + i * (tw + 8);
     if (five) {
-      // 5つ並べるときは箱が狭いので、見出しの「・百万円」を省き（単位は出典の行にある）、前回比は大きな数字の右に2段（「11/20比」と増減）で書く
+      // 5つ以上並べるときは箱が狭いので、見出しの「・百万円」を省き（単位は出典の行にある）、前回比は大きな数字の右に2段（「11/20比」と増減）で書く
       t.label = t.label.replace('・百万円', '');
+      // 6つのときはさらに「（失注除く）」も省く（失注を除くことは出典の行の注記にある）
+      if (tiles.length > 5) t.label = t.label.replace('（失注除く）', '');
       el.push({type: 'box', x, y: top, w: tw, h: th, fill: t.gap ? c.gap : c.white, line: t.gap ? c.gapLine : c.frame, lineWeight: 0.75,
         dash: !!t.gap, shape: 'RECTANGLE', role: t.gap ? 'gap' : undefined});
       el.push(mtgBox_(x, top, tw, 14, mtgWrap_(t.label, tw, 8.5, 1)[0],

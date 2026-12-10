@@ -136,10 +136,11 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.strictEqual(versus.elements.find(el => el.type === 'table').rows[0].cells[3].text, g.mtgVersus_(held).trim() + '\n件数', '前回の会議と比べれば、見出しは数字の箱の前回比と同じ言い方');
   // 前の版（会議サマリ）は2つの表で列をそろえるので、増減の列は足さない
   assert.strictEqual(plain(g.mtgSummarySlide_(s)).elements.find(el => el.type === 'table').rows[0].cells.length, 4);
-  // 上の段は5つ（今年度の売上合計を足したので、見出しの「・百万円」を省く。単位は出典の行）
-  assert.ok(texts(summaryOf(slides)).some(t => t === 'シナリオ見込額（失注除く）'));
+  // 上の段は6つ（今年度の売上合計・粗利合計を足したので、見出しの「・百万円」「（失注除く）」を省く。単位と失注を除くことは出典の行）
+  assert.ok(texts(summaryOf(slides)).some(t => t === 'シナリオ見込額'));
+  assert.ok(texts(summaryOf(slides)).some(t => t === '粗利合計'));
   assert.ok(texts(summaryOf(slides)).some(t => t === '80'), 'シナリオ見込額 80');
-  assert.strictEqual(summaryOf(slides).elements.filter(el => el.role === 'tile').length, 5);
+  assert.strictEqual(summaryOf(slides).elements.filter(el => el.role === 'tile').length, 6);
   assert.ok(texts(summaryOf(normal)).some(t => t === '期待値合計（失注除く・百万円）'), '前の版は4つのまま');
   assert.ok(!texts(summaryOf(slides)).some(t => /入力内容の確認事項/.test(t)));
   const oldTable = summaryOf(normal).elements.find(el => el.type === 'table');
@@ -909,6 +910,8 @@ test('報告案件版のサマリー（2026/12/10）：いちばん右に粗利�
   const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
   const table = slide.elements.find(el => el.type === 'table');
   assert.strictEqual(table.rows[0].cells[7].text, '粗利');
+  const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === '粗利合計');
+  assert.ok(at >= 0 && slide.elements[at + 1].text === '40', '上の段の6つ目に粗利合計（前回比は無し）');
   const cell = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0).cells[7].text;
   assert.deepStrictEqual([cell('C'), cell('D'), cell('A'), cell('合計')], ['32', '8', '—', '40'], 'A社・C社（C）は 32＋空、B社（D）は 8');
   assert.ok(table.columns.reduce((x, y) => x + y, 0) <= gas.get('MTG_SLIDE').w + 0.01, '表がページの幅に入る');
