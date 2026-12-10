@@ -4134,7 +4134,8 @@ function mtgReadSnapshots_(ss, since) {
       // その時点の行の値（変更のあとの値。数式の列も計算した値）。前回の時点の値に使う
       values: {status: pick(cols.status), amount: mtgNumber_(pick(cols.amount)), weighted: mtgNumber_(pick(cols.weighted)),
         monthText: pick(cols.orderMonth), activity: pick(cols.activity), issue: pick(cols.issue), nextAction: pick(cols.nextAction),
-        salesHalves: mtgSalesHalvesOf_(content)}   // 年度別の売上（「26前」→ 値。売上の列が無い記録は null）
+        salesHalves: mtgSalesHalvesOf_(content),   // 年度別の売上（「26前」→ 値。売上の列が無い記録は null）
+        grossProfit: content.has(mtgCanonicalLabel_(cols.grossProfit)) ? mtgNumber_(pick(cols.grossProfit)) : undefined}   // 粗利（列が無かった記録は undefined。2026/12/10）
     });
   });
   return map;
@@ -4389,6 +4390,10 @@ function mtgSummarize_(ss, name, context) {
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
     {year: mtgFiscalYearKey_(context.now), now: context.now, since, history, before: before && copy.table && copy.table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? before : null,
       beforeStatus: before, removedLines, collect: salesByDeal});
+  // 粗利合計の前回比（報告案件版のサマリーの上の段。2026/12/10。前回の時点に粗利の列が無かったら known: false）
+  const grossBridge = table.has.grossProfit ? mtgGrossBridge_(deals, byKey, changed, changes,
+    {since, history, before: before && copy.table && copy.table.has.grossProfit ? before : null, beforeStatus: before,
+      beforeLacks: !!(before && copy.table && !copy.table.has.grossProfit), removedLines}) : null;
   // シナリオごとの確度 A＋B の今年度の売上（統合版（報告用）の「RXシナリオの状況」。2026/12/09。今年度の売上の列が無ければ null）
   const scenarioSure = table.has.scenario && table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgScenarioSure_(salesByDeal) : null;
 
@@ -4521,6 +4526,7 @@ function mtgSummarize_(ss, name, context) {
     composition,
     scenarioSure,
     salesBridge,
+    grossBridge,   // 粗利合計の今と前回（報告案件版のサマリーの上の段。粗利の列が無ければ null）
     stages: mtgStages_(deals, table.statusOrder),
     quarters: mtgQuarters_(counted, context.now),
     plan: mtgPlanOf_(deals, name, context.now, table.has),
@@ -4678,6 +4684,8 @@ function mtgHistory_(name, context) {
   const removed = [];
   const salesItems = [];
   const salesPattern = new RegExp(MTG_OPTIONS.portfolio.salesHeader);
+  const grossItems = [];
+  const grossLabel = MTG_OPTIONS.columns.grossProfit ? mtgCanonicalLabel_(MTG_OPTIONS.columns.grossProfit) : '';
   let unmatched = 0;
   let dummy = 0;   // ダミーの記録（DMY-。addBusinessMtgDummyHistory()）の数。あれば資料に【ダミーデータを含む】と出す
   context.log.forEach(e => {
@@ -4690,6 +4698,10 @@ function mtgHistory_(name, context) {
       if (snap && (snap.customer || snap.project)) {
         salesItems.push({key: mtgDealKey_(snap.customer, snap.project), at: e.at, half: String(m[1]).slice(-2) + m[2], before: empty(e.before)});
       }
+      // 粗利の列も同じく、前回の時点の値（報告案件版のサマリーの粗利合計の前回比。mtgGrossBridge_）に使う
+      const gsnap = !m && grossLabel && mtgCanonicalLabel_(e.column) === grossLabel && e.type !== DIFF_ROW_OPTIONS.kindDelete
+        ? context.snapshots.get(e.eventId + '#' + mtgCellRow_(e.cell)) : null;
+      if (gsnap && (gsnap.customer || gsnap.project)) grossItems.push({key: mtgDealKey_(gsnap.customer, gsnap.project), at: e.at, before: empty(e.before)});
       return;
     }
     if (/^DMY-/.test(e.eventId)) dummy++;
@@ -4749,7 +4761,14 @@ function mtgHistory_(name, context) {
     if (!sales.has(key)) sales.set(key, []);
     sales.get(key).push(item);
   });
-  return {events, removed, unmatched, states, dummy, root, sales};
+  // 案件ごとの、粗利の列の変更（古い順。{at, before}）
+  const gross = new Map();
+  grossItems.forEach(item => {
+    const key = root(item.key);
+    if (!gross.has(key)) gross.set(key, []);
+    gross.get(key).push(item);
+  });
+  return {events, removed, unmatched, states, dummy, root, sales, gross};
 }
 
 /**
@@ -5147,7 +5166,8 @@ function mtgParseRemoved_(text, headers) {
     amount: mtgNumber_(get(cols.amount)), weighted: mtgNumber_(get(cols.weighted)),
     orderMonth: mtgMonth_(get(cols.orderMonth)), orderMonthText: get(cols.orderMonth), owner: get(cols.owner),
     clientDept: get(cols.clientDept), clientTitle: get(cols.clientTitle), scenarios: mtgScenarioList_(get(cols.scenario)),
-    salesHalves: mtgSalesHalvesOf_(values)};
+    salesHalves: mtgSalesHalvesOf_(values),
+    grossProfit: values.has(mtgCanonicalLabel_(cols.grossProfit)) ? mtgNumber_(get(cols.grossProfit)) : undefined};
 }
 
 /**
@@ -5242,6 +5262,52 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     out.start += v;
     if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText))) out.sureStart += v;
     if (ctx.collect) ctx.collect.push({scenarios: c.scenarios || [], now: 0, prev: sure(c.base.status) ? v : 0});
+  });
+  return out;
+}
+
+/**
+ * 粗利（粗利（百万）の列）の合計の、前回の時点（start）と今（end）。対象と前回の値の決め方は mtgSalesBridge_ と同じ
+ * （時点コピーの行 → 前回より前でいちばん新しいスナップショット → 前回より後で最初の変更の「変更前」 → 今の値）。空の粗利は 0。
+ * 前回の時点に粗利の列が無かった（時点コピーに列が無い・前回より前のスナップショットに粗利の列を含むものが1つも無い）ときは known: false（前回比は「データなし」）。
+ * {start, end, known}
+ */
+function mtgGrossBridge_(deals, byKey, changed, changes, ctx) {
+  const inScope = status => !mtgExcludedStatus_(status);
+  const out = {start: 0, end: 0, known: true};
+  if (ctx.beforeLacks) out.known = false;
+  else if (!ctx.before) {
+    // 前回より前に、粗利の列を含む行の内容の記録があるか（列を足した日より前の会議と比べるなら無い）
+    let found = false;
+    ctx.history.states.forEach(list => { if (list.some(st => st.at <= ctx.since && st.values.grossProfit !== undefined)) found = true; });
+    out.known = found;
+  }
+  const before = (key, current) => {
+    if (ctx.before) {
+      const prev = ctx.before.get(key);
+      return prev ? prev.grossProfit || 0 : 0;
+    }
+    const prior = (ctx.history.states.get(key) || []).filter(st => st.at <= ctx.since).pop();
+    if (prior && prior.values.grossProfit !== undefined) return prior.values.grossProfit || 0;
+    const e = (ctx.history.gross.get(key) || []).find(x => x.at > ctx.since);
+    return (e ? mtgNumber_(e.before) : current) || 0;
+  };
+  deals.forEach(d => {
+    const now = inScope(d.status);
+    if (now) out.end += d.grossProfit || 0;
+    // 同じ名前の2行目以降は、前回も同じ値とみなす（mtgBridge_ と同じ）
+    if (byKey.get(d.key) !== d) {
+      if (now) out.start += d.grossProfit || 0;
+      return;
+    }
+    const item = changed.get(d.key);
+    const prev = ctx.beforeStatus ? ctx.beforeStatus.get(d.key) : null;
+    const was = ctx.beforeStatus ? !!prev && inScope(prev.status) : item ? !!item.base && inScope(item.base.status) : now;
+    if (was) out.start += before(d.key, d.grossProfit);
+  });
+  changes.filter(c => c.removed && c.base && inScope(c.base.status)).forEach(c => {
+    const line = (ctx.removedLines || []).filter(r => ctx.history.root(r.key) === c.key || r.key === c.key).pop();
+    out.start += before(c.key, line ? line.grossProfit : null);
   });
   return out;
 }
@@ -5986,8 +6052,11 @@ function mtgSummarySlide_(s, options) {
     const label = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上合計（失注除く）';
     tiles.push(!s.composition.salesYear || !sb ? {label, value: G, gap: true}
       : {label, value: mtgAmount_(sb.end), sub: versus(mtgSigned_(sb.end - sb.start))});
-    // 6つ目に粗利合計（失注除く。粗利（百万）の今の値の合計。前回比は出さない。列が無いシートは「データなし」。2026/12/10）
-    tiles.push(s.composition.hasGross ? {label: '粗利合計（失注除く）', value: mtgAmount_(s.composition.grossTotal)}
+    // 6つ目に粗利合計（失注除く。粗利（百万）の今の値の合計）と前回比（mtgGrossBridge_。前回の時点に粗利の列が無ければ「データなし」）。
+    // 列が無いシートは「データなし」。2026/12/10
+    const gb = s.grossBridge;
+    tiles.push(s.composition.hasGross && gb ? {label: '粗利合計（失注除く）', value: mtgAmount_(gb.end),
+      sub: gb.known ? versus(mtgSigned_(gb.end - gb.start)) : vs + G}
       : {label: '粗利合計（失注除く）', value: G, gap: true});
   }
   const five = tiles.length > 4;

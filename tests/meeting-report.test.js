@@ -916,3 +916,31 @@ test('報告案件版のサマリー（2026/12/10）：いちばん右に粗利�
   assert.deepStrictEqual([cell('C'), cell('D'), cell('A'), cell('合計')], ['32', '8', '—', '40'], 'A社・C社（C）は 32＋空、B社（D）は 8');
   assert.ok(table.columns.reduce((x, y) => x + y, 0) <= gas.get('MTG_SLIDE').w + 0.01, '表がページの幅に入る');
 });
+
+test('報告案件版のサマリー：粗利合計の前回比（2026/12/10）。前回の時点の粗利は前回より前の行の内容の記録・前回より後の最初の変更の「変更前」から。前回の時点に粗利の列が無ければ「データなし」', () => {
+  const {gas, g, sheet} = setup({edits: false});
+  sheet.getRange('V2').setValue('粗利（百万）');
+  g.setupDiffTracking();
+  const ss = g.SpreadsheetApp.getActiveSpreadsheet();
+  const windowStart = new Date(Date.now() - 180 * 86400000);
+  const read = since => g.mtgSummarize_(ss, '新FMT', {since, previous: null, legacy: null, baseline: null, draft: null, final: true, now: new Date(),
+    meeting: '2026/10/23', windowStart, copy: null, copyError: '', trackedSince: g.mtgLogStart_(ss),
+    log: g.mtgReadLog_(ss, windowStart), snapshots: g.mtgReadSnapshots_(ss, windowStart), credentials: g.hsCredentialIndex_(ss)});
+  g.recordDiffEdit(gas.edit(sheet, 'V3', 30));   // A社：前回の時点で 30
+  const wait = Date.now() + 1100;
+  while (Date.now() < wait) { /* 記録の時刻を分ける */ }
+  const since = new Date(Date.now() - 500);
+  g.recordDiffEdit(gas.edit(sheet, 'V3', 40));   // A社：30 → 40
+  g.recordDiffEdit(gas.edit(sheet, 'V5', 10));   // C社：空 → 10
+  const s = read(since);
+  assert.deepStrictEqual(plain(s.grossBridge), {start: 30, end: 50, known: true});
+  const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
+  const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === '粗利合計');
+  assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['50', g.mtgVersus_(s).trim() + '\n+20']);
+  // 前回が粗利の列を足す前（前回より前に粗利の列を含む記録が無い）なら、前回比は「データなし」
+  const early = read(new Date(Date.now() - 86400000));
+  assert.strictEqual(early.grossBridge.known, false);
+  const slide2 = plain(g.mtgSummarySlide_(early, {states: false, weighted: true, scenarioTile: true}));
+  const at2 = slide2.elements.findIndex(el => el.role === 'tile' && el.text === '粗利合計');
+  assert.strictEqual(slide2.elements[at2 + 2].text, g.mtgVersus_(early).trim() + '\n' + gas.get('MTG_OPTIONS').gapText);
+});
