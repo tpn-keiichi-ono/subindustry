@@ -1364,12 +1364,13 @@ test('報告案件版のサマリーの表：今年度の売上（FY前半期＋
   const s = summarize(g, '新FMT');
   const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
   const table = tableOf(slide);
-  const fy = 'FY' + fiscalYear() + '\n売上';
-  assert.strictEqual(table.rows[0].cells[6].text, fy, '今年度の売上はいちばん右の列');
+  const fy = 'FY' + fiscalYear() + '売上\n（前回比）';
+  assert.strictEqual(table.rows[0].cells[4].text, fy, '今年度の売上は粗利の左の列（前回比は値の右の（））');
   const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
   // A社（A）70・B社（B）30・C社（C → B）10・D社（C）売上なし・E社（失注）50 は数えない
-  assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[6].text), ['70', '40', '0', '110']);
-  assert.strictEqual(rowOf('創注').cells[6].text, '—', '案件の無い行は「—」');
+  // （）は前回比：前回の売上は前回のステータスのまとまりで数える（C社 10 は C → B に動いたので、B は +10・C は ▲10。まとまりの前回比を足すと合計の前回比）
+  assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[4].text), ['70（±0）', '40（+10）', '0（▲10）', '110（±0）']);
+  assert.strictEqual(rowOf('創注').cells[4].text, '—', '案件の無い行は「—」');
   // 上の段の5つ目の数字：今年度の売上合計（失注除く）と前回比、6つ目は粗利合計（2026/12/10。このシートは粗利の列が無いので「データなし」）。
   // 6つ並べるので、見出しの「・百万円」「（失注除く）」を省き、前回比は2段
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
