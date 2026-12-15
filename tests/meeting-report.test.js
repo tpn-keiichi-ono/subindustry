@@ -140,10 +140,10 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.match(texts(summaryOf(slides)).find(t => /の動き/.test(t)), /^期待値の構成と/);
   // 下の出典の行は小さくして下に寄せ、表をその分下まで使う（2026/12/15）。前の版の会議サマリは今のまま
   const S = gas.get('MTG_SLIDE');
-  assert.strictEqual(summaryOf(slides).compactFoot, true);
-  assert.ok(byRole(summaryOf(slides), 'footer')[0].size === 7 && byRole(summaryOf(slides), 'footer')[0].y === S.compactFootY);
+  const summaryFoot = byRole(summaryOf(slides), 'footer')[0];
+  assert.deepStrictEqual([summaryFoot.size, summaryFoot.y], [7, S.compactFootY], '出典の行は 7pt で下に寄せる');
   assert.ok(table.y + table.rows.reduce((t, r) => t + r.h, 0) <= S.compactBottom + 0.01, '表は出典の行の上まで');
-  assert.ok(!summaryOf(normal).compactFoot);
+  assert.strictEqual(byRole(summaryOf(normal), 'footer')[0].size, 9, '前の版は今のまま');
   const held = Object.assign({}, s, {first: false, previous: {date: '2026/11/20', cutoff: 1}});
   const versus = plain(g.mtgSummarySlide_(held, {states: false, weighted: true, scenarioTile: true}));
   assert.strictEqual(versus.elements.find(el => el.type === 'table').rows[0].cells[1].text, '件数\n（' + g.mtgVersus_(held).trim() + '）', '前回の会議と比べれば、見出しは数字の箱の前回比と同じ言い方');
