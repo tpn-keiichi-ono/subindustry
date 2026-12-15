@@ -5998,10 +5998,10 @@ function mtgSummarySlide_(s, options) {
     let names = {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, namesW, lines, line.prefix, body)
         : line.empty || MTG_OPTIONS.noneText, size: body, lines, fill: c.white};
     if (withDelta) {
-      const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
+      const cp = line.total || line.combined || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
       const fill = line.total ? c.greenSoft : c.white;
       // 「失注」の行：件数は今の失注の件数と前回比（金額は数えないので「—」）。字は黒（合計に入らない行なので、ほかの行の緑・青・赤と分ける）
-      // 「確度なし」「期待値未計上」の行：件数・金額・前回比はほかの行と同じ。変化のあった案件の列は※で理由（灰色の字）
+      // 「未計上」の行：件数・金額・前回比はほかの行と同じ（期待値は、期待値のある確度の無い案件の分）。変化のあった案件の列は※で内訳（灰色の字）
       // ※は1行（表がページに入るように。長ければ字を小さくする）
       if (line.otherRow) names = {text: line.reason, size: body, lines: 1, fill: c.white, color: c.muted};
       if (line.closedRow) {
@@ -6022,8 +6022,7 @@ function mtgSummarySlide_(s, options) {
       return mtgRow_(columns, [
         line.total ? {text: line.label, size: body, bold: true, color: c.ink, fill} : label,
         withPrev(cp.count + '件', none ? null : delta(cp.count, cp.startCount), {size: lay.count, bold: true, color: c.greenDark, fill}, body),
-        // 「期待値未計上」の行は期待値を「—」（件数・売上・粗利と前回比はほかの行と同じ）
-        none || line.unbookedRow ? dash('END') : withPrev(mtgAmount_(cp.value), delta(cp.value, cp.startValue), {size: body, fill, bold: !!line.total}, body),
+        none ? dash('END') : withPrev(mtgAmount_(cp.value), delta(cp.value, cp.startValue), {size: body, fill, bold: !!line.total}, body),
         line.total ? {text: '', size: body, fill} : names,
         salesCell(sales, fill, body, !!line.total, salesDelta),
         grossCell(gross, fill, body, !!line.total, grossDelta)
@@ -6040,27 +6039,22 @@ function mtgSummarySlide_(s, options) {
   // 報告案件版：いちばん下のまとまりは「失注」とし、件数は今の失注の件数（シートの失注の行の数）と前回比（黒の字）、金額は「—」（失注は金額に数えない）。
   // 変化のあった案件も、前回のあとで失注になった案件だけ（削除した行・保留などは出さない。件数と合わなくなるため）。
   // 合計の行には足さない（合計は失注を除く）。2026/12/15。保留の案件は合計の行には数える
-  // 確度の無い案件（保留・ステータスが空・確度の分からないステータス）は、合計には数えるが確度の行に入らないので、
-  // 失注の前に「確度なし」の行を足す（今か前回に1件でもあるときだけ）。変化のあった案件の列には※で理由を書く（2026/12/15）
+  // 確度の行（A〜創注）に入らないが合計には数える案件は、失注の前の「未計上」の行にまとめる（今か前回に1件でもあるときだけ。2026/12/15）：
+  // 確度の無い案件（保留・ステータスが空・確度の分からないステータス。composition.closed）と、期待値が空・数値でない案件
+  // （リード文の「期待値が空・数値でない N件は金額の合計に含めていない」と同じ案件。composition.unbooked）。変化のあった案件の列には※で内訳を書く
   if (withDelta) {
-    const other = s.composition.closed || {count: 0, startCount: 0};
-    if (other.count || other.startCount) {
-      const r = s.composition.otherReasons || {};
-      const parts = [['hold', '保留'], ['blank', 'ステータス未入力'], ['unknown', '確度の分からないステータス']]
+    const a = s.composition.closed || {};
+    const b = s.composition.unbooked || {};
+    const sum = key => (a[key] || 0) + (b[key] || 0);
+    const merged = {};
+    ['count', 'value', 'sales', 'gross', 'startCount', 'startValue', 'startSales', 'startGross'].forEach(key => { merged[key] = sum(key); });
+    if (merged.count || merged.startCount) {
+      const r = Object.assign({}, s.composition.otherReasons || {}, {unbooked: b.count || 0});
+      const parts = [['hold', '保留'], ['blank', 'ステータス未入力'], ['unknown', 'ステータス不明'], ['unbooked', '期待値未入力']]
         .filter(([key]) => r[key]).map(([key, name]) => name + ' ' + r[key] + '件');
       const at = groups.moves.findIndex(line => line.key === 'closed');
-      groups.moves.splice(at, 0, {label: '確度なし', key: 'closed', items: [], otherRow: true,
-        reason: '※ ' + (parts.length ? parts.join('・') : '') + '（確度が無い）'});
-    }
-  }
-  // 期待値が空・数値でない案件は、件数・売上・粗利には数えるが期待値の合計に入らないので、確度の行に入れず「期待値未計上」の行に数える
-  // （リード文の「期待値が空・数値でない N件は金額の合計に含めていない」と同じ案件。今か前回に1件でもあるときだけ。2026/12/15）
-  if (withDelta) {
-    const unbooked = s.composition.unbooked || {count: 0, startCount: 0};
-    if (unbooked.count || unbooked.startCount) {
-      const at = groups.moves.findIndex(line => line.key === 'closed' && !line.otherRow);
-      groups.moves.splice(at, 0, {label: '期待値未計上', key: 'unbooked', items: [], otherRow: true, unbookedRow: true,
-        reason: '※ 期待値が空・数値でない（期待値は合計外）'});
+      groups.moves.splice(at, 0, {label: '未計上', key: 'other', items: [], otherRow: true, combined: merged,
+        reason: '※ ' + (parts.length ? parts.join('・') : '今は該当なし')});
     }
   }
   if (withDelta) groups.moves.forEach(line => {
