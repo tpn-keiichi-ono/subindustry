@@ -126,6 +126,9 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.deepStrictEqual(nums('C'), ['1件（▲1）', '20（▲50）', G], 'C社（20）は変化なしでも数える。前回は A社（50）もいた');
   assert.deepStrictEqual(nums('D'), ['1件（±0）', '6（±0）', G], 'B社：変化なし');
   assert.deepStrictEqual(nums('合計'), [s.bridge.endCount + '件（±0）', '96（+20）', G]);
+  // いちばん下のまとまりは「失注・削除」で、件数・金額は「—」（変化のあった案件だけを見せる。2026/12/15）
+  assert.ok(!rowOf('失注・保留・削除'), '報告案件版は「失注・保留・削除」と書かない');
+  assert.deepStrictEqual([1, 2, 4, 5].map(i => rowOf('失注・削除').cells[i].text), ['—', '—', '—', '—']);
   // （）の前回比は、増えたら青・減ったら赤・同じなら薄い字
   const color = cell => cell.spans[1].color;
   const C = gas.get('MTG_OPTIONS').colors;

@@ -5965,6 +5965,9 @@ function mtgSummarySlide_(s, options) {
         : {text: line.label + '\n' + line.sub, size: subSize, lines: 2, color: c.muted, fill: c.greenSoft, parts: [{bold: true, size: body, color: c.ink}, {}]};
     // 作れなかった行（記録・列が無い）：件数・想定売上は「—」、案件の欄は灰色の「データなし」と理由（理由を見出しに書く行は「データなし」だけ）
     if (line.gap) {
+      if (withDelta && line.closedRow) {
+        return mtgRow_(columns, [label, dash('END'), dash('END'), mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap)), dash('END'), dash('END')], 0);
+      }
       if (withDelta) {
         const cp = s.composition[line.key] || {count: 0, value: 0};
         return mtgRow_(columns, [label, {text: cp.count + '件', size: lay.count, bold: true, color: c.greenDark, fill: c.white, align: 'END'},
@@ -5978,6 +5981,7 @@ function mtgSummarySlide_(s, options) {
     if (withDelta) {
       const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
       const fill = line.total ? c.greenSoft : c.white;
+      if (line.closedRow) return mtgRow_(columns, [label, dash('END'), dash('END'), names, dash('END'), dash('END')], 0);
       const none = !cp.count && !cp.startCount;
       // 前回比（変更の記録が無ければ出さない）。売上・粗利の前回の値は、前回のステータスのまとまりで数えたもの（mtgSalesBridge_・mtgGrossBridge_）
       const delta = (now, start) => (lack.changes || start == null ? null : now - start);
@@ -6004,6 +6008,9 @@ function mtgSummarySlide_(s, options) {
     ], 0);
   };
   const groups = mtgBreakdown_(s);
+  // 報告案件版：いちばん下のまとまりは「失注・削除」とし、件数・金額は「—」（失注は数えず、削除した行は今のシートに無いので、
+  // 前回から失注・削除になった案件を見せるだけの行。2026/12/15。保留の案件は合計の行には数える）
+  if (withDelta) groups.moves.forEach(line => { if (line.key === 'closed') { line.label = '失注・削除'; line.closedRow = true; } });
   // 前回比の列の見出し（2段の上）：前回比なら「11/20比」。列に入らない比べ方（「直近14日間」「10/17比（基準）」）は「増減」（比べた時点は表の見出しとリード文にある）
   const versusWord = vs.trim().replace(/で$/, '');
   const deltaHead = /比$/.test(versusWord) && mtgTextWidth_(versusWord, S.bodySize) <= 44 - S.cellPadX ? versusWord : '増減';
