@@ -1011,3 +1011,23 @@ test('報告案件版のサマリーの「失注」の行（2026/12/15）：字�
   assert.match(row.cells[3].text, /B社/);
   assert.ok(!/Z社|削除/.test(row.cells[3].text), '削除した行は出さない：' + row.cells[3].text);
 });
+
+test('報告案件版のサマリー（2026/12/15）：確度の無い案件（ステータスが空など）は「確度なし」の行に数え、変化のあった案件の列に※で理由。無ければ行を出さない', () => {
+  const deals = DEALS.concat([{customer: 'D社', project: '店頭検証', status: '', amount: 20, weighted: 5, orderMonth: '2027/01', owner: '佐藤'}]);
+  const {gas, g} = setup({deals});
+  const s = summarize(g, '新FMT');
+  const table = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true})).elements.find(el => el.type === 'table');
+  const labels = table.rows.slice(1).map(r => r.cells[0].text.split(' ')[0]);
+  assert.deepStrictEqual(labels.slice(-3), ['確度なし', '失注', '合計'], '失注の前に置く');
+  const row = table.rows.find(r => r.cells[0].text === '確度なし');
+  assert.deepStrictEqual([row.cells[1].text, row.cells[2].text], ['1件（±0）', '5（±0）']);
+  assert.strictEqual(row.cells[3].text, '※ ステータス未入力 1件\n確度が無いため上の行に入れず、合計に含めています');
+  assert.strictEqual(row.cells[3].color, gas.get('MTG_OPTIONS').colors.muted);
+  // 確度の行・確度なしの行を足すと合計の行
+  const count = r => Number(r.cells[1].text.split('件')[0]);
+  const body = table.rows.slice(1).filter(r => ['失注', '合計'].indexOf(r.cells[0].text) < 0);
+  assert.strictEqual(body.reduce((t, r) => t + count(r), 0), s.bridge.endCount);
+  // 確度の無い案件が無ければ行を出さない
+  const plainTable = plain(g.mtgSummarySlide_(summarize(setup().g, '新FMT'), {states: false, weighted: true, scenarioTile: true})).elements.find(el => el.type === 'table');
+  assert.ok(!plainTable.rows.some(r => r.cells[0].text === '確度なし'));
+});

@@ -4981,7 +4981,9 @@ function mtgScenarioSure_(list) {
 function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
   // 今年度の売上（FY前半期＋後半期の列。今の値だけ。列が無ければ year は null で、表は「データなし」）
   const out = {salesYear: year || null, salesTotal: 0, hasGross: !!hasGross, grossTotal: 0,
-    lost: {count: 0, startCount: 0}};   // 失注の件数の今と前回（報告案件版の「失注」の行。前回は前回のステータスが失注で、今もシートにある案件。2026/12/15）
+    lost: {count: 0, startCount: 0},
+    // 確度の無いまとまり（closed。失注を除くので、保留・ステータスが空・確度の分からないステータス）の、理由ごとの今の件数（報告案件版の「確度なし」の行の※。2026/12/15）
+    otherReasons: {hold: 0, blank: 0, unknown: 0}};   // 失注の件数の今と前回（報告案件版の「失注」の行。前回は前回のステータスが失注で、今もシートにある案件。2026/12/15）
   // startSales・startGross（前回の時点の売上・粗利を、前回のステータスのまとまりで数える）は mtgSalesBridge_・mtgGrossBridge_ が入れる（2026/12/10）
   mtgStatusGroups_([]).forEach(gr => { out[gr.key] = {count: 0, value: 0, sales: 0, gross: 0, startCount: 0, startValue: 0, startSales: 0, startGross: 0}; });
   const salesOf = d => (year ? [year + '前', year + '後'].reduce((t, k) => t + ((d.salesHalves || {})[k] || 0), 0) : 0);
@@ -4989,6 +4991,9 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
   const inScope = status => !mtgExcludedStatus_(status);
   const addStart = (status, weighted) => { const g = out[groupOf(status)]; g.startCount++; g.startValue += weighted || 0; };
   deals.forEach(d => {
+    if (inScope(d.status) && groupOf(d.status) === 'closed') {
+      out.otherReasons[mtgStatusKind_(d.status) === 'hold' ? 'hold' : String(d.status || '').trim() ? 'unknown' : 'blank']++;
+    }
     if (inScope(d.status)) { const g = out[groupOf(d.status)]; g.count++; g.value += d.weighted || 0; g.sales += salesOf(d); out.salesTotal += salesOf(d);
       g.gross += d.grossProfit || 0; out.grossTotal += d.grossProfit || 0; }
     const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
@@ -5981,12 +5986,14 @@ function mtgSummarySlide_(s, options) {
       }
       return mtgRow_(columns, [label, dash('CENTER'), dash('END')].concat([mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap))]), 0);
     }
-    const names = {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, namesW, lines, line.prefix, body)
+    let names = {text: line.items.length || line.prefix ? mtgNames_(line.shown || line.items, line.note, namesW, lines, line.prefix, body)
         : line.empty || MTG_OPTIONS.noneText, size: body, lines, fill: c.white};
     if (withDelta) {
       const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
       const fill = line.total ? c.greenSoft : c.white;
       // 「失注」の行：件数は今の失注の件数と前回比（金額は数えないので「—」）。字は黒（合計に入らない行なので、ほかの行の緑・青・赤と分ける）
+      // 「確度なし」の行：件数・金額・前回比はほかの行と同じ。変化のあった案件の列は※で理由（灰色の字）
+      if (line.otherRow) names = {text: line.reason, size: body, lines, fill: c.white, color: c.muted};
       if (line.closedRow) {
         const lost = s.composition.lost || {count: 0, startCount: 0};
         const cell = withPrev(lost.count + '件', lack.changes ? null : lost.count - lost.startCount, {size: lay.count, bold: true, color: c.ink, fill}, body);
@@ -6022,8 +6029,21 @@ function mtgSummarySlide_(s, options) {
   // 報告案件版：いちばん下のまとまりは「失注」とし、件数は今の失注の件数（シートの失注の行の数）と前回比（黒の字）、金額は「—」（失注は金額に数えない）。
   // 変化のあった案件も、前回のあとで失注になった案件だけ（削除した行・保留などは出さない。件数と合わなくなるため）。
   // 合計の行には足さない（合計は失注を除く）。2026/12/15。保留の案件は合計の行には数える
+  // 確度の無い案件（保留・ステータスが空・確度の分からないステータス）は、合計には数えるが確度の行に入らないので、
+  // 失注の前に「確度なし」の行を足す（今か前回に1件でもあるときだけ）。変化のあった案件の列には※で理由を書く（2026/12/15）
+  if (withDelta) {
+    const other = s.composition.closed || {count: 0, startCount: 0};
+    if (other.count || other.startCount) {
+      const r = s.composition.otherReasons || {};
+      const parts = [['hold', '保留'], ['blank', 'ステータス未入力'], ['unknown', '確度の分からないステータス']]
+        .filter(([key]) => r[key]).map(([key, name]) => name + ' ' + r[key] + '件');
+      const at = groups.moves.findIndex(line => line.key === 'closed');
+      groups.moves.splice(at, 0, {label: '確度なし', key: 'closed', items: [], otherRow: true,
+        reason: '※ ' + (parts.length ? parts.join('・') + '\n' : '') + '確度が無いため上の行に入れず、合計に含めています'});
+    }
+  }
   if (withDelta) groups.moves.forEach(line => {
-    if (line.key !== 'closed') return;
+    if (line.key !== 'closed' || line.otherRow) return;
     line.label = '失注';
     line.closedRow = true;
     line.items = line.items.filter(ch => !(ch.removed || ch.category === 'removed') && mtgStatusKind_(ch.statusTo || '') === 'lost');
