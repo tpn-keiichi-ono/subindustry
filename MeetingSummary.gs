@@ -5949,6 +5949,8 @@ function mtgSummarySlide_(s, options) {
   // 合計の行を足す（足すと上の案件数・期待値合計とその前回比になる。2026/12/04）。会議サマリは2つの表で列をそろえるので今のまま
   // 前回比は列に分けず、値の右に（）で書く（件数・期待値・今年度の売上・粗利。2026/12/10 までは件数・期待値の前回比の列があった）
   const withDelta = !!opt.weighted && !withStates && !!s.composition;
+  // 報告案件版は、下の出典の行を小さくして下に寄せ（slide.compactFoot。RXシナリオの状況と同じ）、表をその分下まで使う（2026/12/15）
+  const bottom = withDelta ? S.compactBottom : S.bottom;
   // 列：今回のステータス・件数・期待値・変化のあった案件・今年度の売上・粗利（いちばん右。2026/12/10）
   // 変化のあった案件の列は、前回比の列があったときと同じ幅のまま（S.w - 448）。前回比の列の分は数字の列に分ける（値の右の（）が入るように）
   const columns = mtgTableWidths_(withDelta ? [156, 62, 76, S.w - 448, 77, 77] : [176, 52, 58, S.w - 286]);
@@ -6097,7 +6099,7 @@ function mtgSummarySlide_(s, options) {
   // 余白は、文字を 7.5pt まで小さくしたあと、文字・数字の箱をそれ以上小さくする前に詰める
   [['count', 9], ['after', 7], ['gap', 9], ['headH', 14], ['body', 8], ['count', 8], ['headH', 13], ['body', 7.5], ['count', 7.5], ['after', 4], ['gap', 6],
     ['headGap', 2], ['after', 2], ['gap', 2], ['headGap', 0], ['headH', 12], ['th', 32], ['body', 7], ['count', 7], ['th', 30]].forEach(([key, min]) => {
-    const short = plan.fixed + height(plan.rows) - S.bottom;
+    const short = plan.fixed + height(plan.rows) - bottom;
     if (short <= 0) return;
     lay[key] = key === 'count' || key === 'body' ? Math.min(lay[key], min) : Math.max(min, lay[key] - short);
     plan = build();
@@ -6108,7 +6110,7 @@ function mtgSummarySlide_(s, options) {
   const headGap = lay.headGap;
   const gap = lay.gap;
   const tablesTop = top + lay.th + lay.after;
-  const room = S.bottom - plan.fixed;
+  const room = bottom - plan.fixed;
   all.forEach((line, i) => {
     const two = rowOf(line, 2, lay);
     if (height(rows) - rows[i].h + two.h <= room) rows[i] = two;
@@ -6206,7 +6208,7 @@ function mtgSummarySlide_(s, options) {
   if (withStates) {
     el.push(heading(statesY, '現在の状態（進行中案件）'), {type: 'table', x: S.x, y: statesY + headH + headGap, columns, rows: states});
   }
-  return {title: MTG_TITLES.summary, lead, elements: el, note: mtgAmountNote_()};
+  return {title: MTG_TITLES.summary, lead, elements: el, note: mtgAmountNote_(), compactFoot: withDelta || undefined};
 }
 
 /**
