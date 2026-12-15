@@ -999,7 +999,10 @@ test('報告案件版のサマリーの「失注」の行（2026/12/15）：前�
   assert.strictEqual(rowOf('失注').cells[1].text, '1件（+1）');
   assert.strictEqual(rowOf('D').cells[1].text, '0件（▲1）');
   assert.match(rowOf('失注').cells[3].text, /B社/, '変化のあった案件に B社');
-  assert.strictEqual(rowOf('合計').cells[1].text, s.bridge.endCount + '件（▲1）', '合計は失注を除く');
+  assert.strictEqual(rowOf('合計').cells[1].text, (s.bridge.endCount + 1) + '件（±0）', '合計の件数は失注も足す（D から失注に動いただけなので ±0）');
+  // 表の行の件数を足すと合計（シートの行の数）
+  const rows = table.rows.slice(1).filter(r => r.cells[0].text !== '合計');
+  assert.strictEqual(rows.reduce((t, r) => t + Number(r.cells[1].text.split('件')[0]), 0), s.bridge.endCount + 1);
 });
 
 test('報告案件版のサマリーの「失注」の行（2026/12/15）：字は黒。削除した行は件数にも変化のあった案件にも出さない（シートの失注の行の数と合うように）', () => {

@@ -1371,9 +1371,10 @@ test('報告案件版のサマリーの表：今年度の売上（FY前半期＋
   // （）は前回比：前回の売上は前回のステータスのまとまりで数える（C社 10 は C → B に動いたので、B は +10・C は ▲10。まとまりの前回比を足すと合計の前回比）
   assert.deepStrictEqual(['A', 'B', 'C', '合計'].map(label => rowOf(label).cells[4].text), ['70（±0）', '40（+10）', '0（▲10）', '110（±0）']);
   assert.strictEqual(rowOf('創注').cells[4].text, '—', '案件の無い行は「—」');
-  // 「失注」の行（2026/12/15）：件数は今の失注の件数（E社）と前回比、金額は「—」。合計の行には足さない（合計は失注を除く）
+  // 「失注」の行（2026/12/15）：件数は今の失注の件数（E社）と前回比、金額は「—」。合計の行の件数には失注も足す（表の行を足すとシートの行の数）
   assert.deepStrictEqual([1, 2, 4].map(i => rowOf('失注').cells[i].text), ['1件（±0）', '—', '—']);
-  assert.strictEqual(rowOf('合計').cells[1].text.split('（')[0], s.bridge.endCount + '件');
+  assert.strictEqual(rowOf('合計').cells[1].text.split('（')[0], (s.bridge.endCount + 1) + '件');
+  assert.strictEqual(rowOf('合計').cells[2].text.split('（')[0], g.mtgAmount_(s.bridge.end), '期待値の合計は失注を除く（上の期待値合計と同じ）');
   // 上の段の5つ目の数字：今年度の売上合計（失注除く）と前回比、6つ目は粗利合計（2026/12/10。このシートは粗利の列が無いので「データなし」）。
   // 6つ並べるので、見出しの「・百万円」「（失注除く）」を省き、前回比は2段
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);

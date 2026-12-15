@@ -6071,8 +6071,11 @@ function mtgSummarySlide_(s, options) {
   // 金額の列が期待値なら、案件の名前も期待値の大きい順に
   const weightOf = it => ('weightedTo' in it ? it.weightedTo : it.weighted) || 0;
   if (opt.weighted) groups.moves.forEach(line => { line.items = line.items.slice().sort((a, b) => weightOf(b) - weightOf(a)); });
-  // 合計の行（報告案件版）：上の案件数・期待値合計と、その前回の値
-  const totalLine = withDelta ? {label: '合計', items: [], total: {count: b.endCount, value: b.end, startCount: b.startCount, startValue: b.start}} : null;
+  // 合計の行（報告案件版）：期待値・売上・粗利は上の期待値合計など（失注除く）と、その前回の値。
+  // 件数は失注の行も足す（表の行の件数を足すとシートの行の数になるように。上の案件数の箱は失注除くのまま。2026/12/15）
+  const lostCount = withDelta && s.composition.lost ? s.composition.lost : {count: 0, startCount: 0};
+  const totalLine = withDelta ? {label: '合計', items: [], total: {count: b.endCount + lostCount.count, value: b.end,
+    startCount: b.startCount + lostCount.startCount, startValue: b.start}} : null;
   const all = withStates ? groups.moves.concat(groups.states) : groups.moves.concat(totalLine ? [totalLine] : []);
   const height = rows => rows.reduce((sum, r) => sum + r.h, 0);
   // 高さ：数字の箱 th・箱の下 after・表の見出し headH・2つの表の間 gap、文字の大きさ：件数 count・表 body。
@@ -6202,7 +6205,9 @@ function mtgSummarySlide_(s, options) {
   if (withStates) {
     el.push(heading(statesY, '現在の状態（進行中案件）'), {type: 'table', x: S.x, y: statesY + headH + headGap, columns, rows: states});
   }
-  return {title: MTG_TITLES.summary, lead, elements: el, note: mtgAmountNote_(), compactFoot: withDelta || undefined};
+  // 報告案件版は、表の合計の行の件数に失注を含むので、出典の行の注記もそう書く
+  const note = withDelta ? '※ 上の数字と表の金額は「失注」の行を除く（表の合計の件数は失注を含む）' : mtgAmountNote_();
+  return {title: MTG_TITLES.summary, lead, elements: el, note, compactFoot: withDelta || undefined};
 }
 
 /**
