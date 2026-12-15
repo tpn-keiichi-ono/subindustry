@@ -1378,7 +1378,7 @@ test('報告案件版のサマリーの表：今年度の売上（FY前半期＋
   // 上の段は7つ（2026/12/15）：案件数・想定売上合計・想定粗利合計・期待値合計・シナリオ見込額・今年度の売上合計（失注除く）と前回比・今年度の粗利
   // （このシートは粗利の列が無いので、想定粗利合計・今年度の粗利は「データなし」）。見出しの「・百万円」「（失注除く）」を省き、前回比は2段
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
-  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + fiscalYear() + '売上合計', 'FY' + fiscalYear() + '売上×粗利率']);
+  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + fiscalYear() + '売上合計', 'FY' + fiscalYear() + '粗利(売上×粗利率)']);
   const values = slide.elements.filter(el => el.role === 'tile-value').map(el => el.text);
   assert.strictEqual(values[5], '110');
   const sb = plain(s.salesBridge);
