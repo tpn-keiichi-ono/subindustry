@@ -6156,8 +6156,10 @@ function mtgSummarySlide_(s, options) {
     // 今年度の粗利 = 今年度の売上合計 × 粗利率（想定粗利 ÷ 想定売上。粗利の入った案件だけで計算）。前回比の代わりに計算のしかたを小さく書く
     const base = s.composition.grossBase || {amount: 0, gross: 0};
     const rate = base.amount > 0 ? base.gross / base.amount : null;
-    tiles.push(!s.composition.salesYear || !sb || !s.composition.hasGross || rate == null ? {label: year + '粗利', value: G, gap: true}
-      : {label: year + '粗利', value: amount(sb.end * rate), sub: '売上×粗利率 ' + (Math.round(rate * 1000) / 10).toFixed(1) + '%'});
+    // 計算のしかたは見出しに書き（「FY26売上×粗利率」）、箱の右には粗利率を小さく書く
+    const label = year + '売上×粗利率';
+    tiles.push(!s.composition.salesYear || !sb || !s.composition.hasGross || rate == null ? {label, value: G, gap: true}
+      : {label, value: amount(sb.end * rate), sub: '粗利率 ' + (Math.round(rate * 1000) / 10).toFixed(1) + '%'});
   }
   const five = tiles.length > 4;
   const tw = (S.w - (tiles.length - 1) * 8) / tiles.length;
@@ -6172,9 +6174,12 @@ function mtgSummarySlide_(s, options) {
     const head = t.sub.slice(0, cut);
     return (head === vs.trim() ? deltaHead : head) + '\n' + t.sub.slice(cut + 1);
   };
-  const fit = {size: 15, subSize: 7.5};
+  const fit = {size: 15, subSize: 7.5, labelSize: 8.5};
   if (five) {
     const widthOf = (t, size, subSize) => mtgTextWidth_(t.value, size) * 1.12 + 5 + Math.max.apply(null, subOf(t).split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
+    // 見出しは1行に入る大きさ（すべての箱でそろえる。8.5pt → 7pt）
+    const labelOf = t => t.label.replace('・百万円', '').replace(tiles.length > 5 ? '（失注除く）' : '', '');
+    tiles.forEach(t => { while (mtgTextWidth_(labelOf(t), fit.labelSize) * 1.08 > tw - S.padX && fit.labelSize > 7) fit.labelSize -= 0.5; });
     tiles.filter(t => !t.gap && t.sub).forEach(t => {
       while (widthOf(t, fit.size, fit.subSize) > tw - 16 && fit.size > 11) fit.size -= 0.5;
       while (widthOf(t, fit.size, fit.subSize) > tw - 16 && fit.subSize > 6.5) fit.subSize -= 0.5;
@@ -6189,8 +6194,8 @@ function mtgSummarySlide_(s, options) {
       if (tiles.length > 5) t.label = t.label.replace('（失注除く）', '');
       el.push({type: 'box', x, y: top, w: tw, h: th, fill: t.gap ? c.gap : c.white, line: t.gap ? c.gapLine : c.frame, lineWeight: 0.75,
         dash: !!t.gap, shape: 'RECTANGLE', role: t.gap ? 'gap' : undefined});
-      el.push(mtgBox_(x, top, tw, 14, mtgWrap_(t.label, tw, 8.5, 1)[0],
-        {size: 8.5, bold: true, color: c.white, fill: c.green, shape: 'RECTANGLE', align: 'CENTER', role: 'tile'}));
+      el.push(mtgBox_(x, top, tw, 14, mtgWrap_(t.label, tw, fit.labelSize, 1)[0],
+        {size: fit.labelSize, bold: true, color: c.white, fill: c.green, shape: 'RECTANGLE', align: 'CENTER', role: 'tile'}));
       if (t.gap || !t.sub) {
         const big = t.gap ? 11 : fit.size;
         el.push(mtgBox_(x, top + 14, tw, th - 14, t.value, {size: big, bold: true, color: t.gap ? c.dark : c.greenDark, align: 'CENTER', role: 'tile-value',

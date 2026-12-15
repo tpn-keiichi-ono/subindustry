@@ -152,7 +152,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   // 上の段は6つ（今年度の売上合計・粗利合計を足したので、見出しの「・百万円」「（失注除く）」を省く。単位と失注を除くことは出典の行）
   assert.ok(texts(summaryOf(slides)).some(t => t === 'シナリオ見込額'));
   assert.ok(texts(summaryOf(slides)).some(t => t === '想定粗利合計'));
-  assert.ok(texts(summaryOf(slides)).some(t => /^FY\d+粗利$/.test(t)));
+  assert.ok(texts(summaryOf(slides)).some(t => /^FY\d+売上×粗利率$/.test(t)));
   assert.ok(texts(summaryOf(slides)).some(t => t === '80'), 'シナリオ見込額 80');
   assert.strictEqual(summaryOf(slides).elements.filter(el => el.role === 'tile').length, 7);
   assert.ok(texts(summaryOf(normal)).some(t => t === '期待値合計（失注除く・百万円）'), '前の版は4つのまま');
@@ -1053,10 +1053,10 @@ test('報告案件版のサマリーの上の段（2026/12/15）：想定粗利�
     salesBridge: Object.assign({}, s.salesBridge, {end: 101, start: 80}), grossBridge: {start: 50, end: 50, known: true}});
   const slide = plain(g.mtgSummarySlide_(made, {states: false, weighted: true, scenarioTile: true}));
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
-  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + year + '売上合計', 'FY' + year + '粗利']);
-  const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === 'FY' + year + '粗利');
+  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + year + '売上合計', 'FY' + year + '売上×粗利率'], '計算のしかたは見出しに書く');
+  const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === 'FY' + year + '売上×粗利率');
   // 101 × 50 ÷ 200 = 25.25 → 切り上げて 26
-  assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['26', '売上×粗利率\n25.0%']);
+  assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['26', '粗利率\n25.0%']);
   assert.strictEqual(slide.elements[at + 2].color, gas.get('MTG_OPTIONS').colors.muted, '計算のしかたは灰色の小さな字');
   // 数字の大きさはすべての箱でそろえる
   assert.strictEqual(new Set(slide.elements.filter(el => el.role === 'tile-value' && el.role !== 'gap' && el.text !== gas.get('MTG_OPTIONS').gapText).map(el => el.size)).size, 1);
