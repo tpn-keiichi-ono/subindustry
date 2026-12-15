@@ -948,7 +948,7 @@ test('報告案件版のサマリー：粗利合計の前回比（2026/12/10）�
   g.recordDiffEdit(gas.edit(sheet, 'V3', 40));   // A社：30 → 40
   g.recordDiffEdit(gas.edit(sheet, 'V5', 10));   // C社：空 → 10
   const s = read(since);
-  assert.deepStrictEqual(plain(s.grossBridge), {start: 30, end: 50, known: true});
+  assert.deepStrictEqual(plain(s.grossBridge), {start: 30, end: 50, known: true, baseStart: {amount: 100, gross: 30}}, '前回の粗利率の元は、前回粗利の入っていた A社（想定売上 100・粗利 30）だけ');
   const slide = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true}));
   const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === '想定粗利合計');
   assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['50', '増減\n+20'], '比べ方が箱に入らない言い方（直近14日間で）なので「増減」');
@@ -1050,19 +1050,24 @@ test('報告案件版のサマリーの上の段（2026/12/15）：想定粗利�
   const s = summarize(g, '新FMT');
   const year = g.mtgFiscalYearKey_(new Date());
   const made = Object.assign({}, s, {composition: Object.assign({}, s.composition, {salesYear: year, hasGross: true, grossBase: {amount: 200, gross: 50, count: 2}}),
-    salesBridge: Object.assign({}, s.salesBridge, {end: 101, start: 80}), grossBridge: {start: 50, end: 50, known: true}});
+    salesBridge: Object.assign({}, s.salesBridge, {end: 101, start: 80}), grossBridge: {start: 40, end: 50, known: true, baseStart: {amount: 200, gross: 40}}});
   const slide = plain(g.mtgSummarySlide_(made, {states: false, weighted: true, scenarioTile: true}));
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
   assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + year + '売上合計', 'FY' + year + '粗利(売上×粗利率)'], '計算のしかたは見出しの括弧に小さく書く');
   const at = slide.elements.findIndex(el => el.role === 'tile' && el.text === 'FY' + year + '粗利(売上×粗利率)');
-  // 101 × 50 ÷ 200 = 25.25 → 切り上げて 26
-  assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['26', '粗利率\n25.0%']);
+  // 今：101 × 50 ÷ 200 = 25.25 → 切り上げて 26。前回：80 × 40 ÷ 200 = 16 → 前回比 +10
+  assert.deepStrictEqual([slide.elements[at + 1].text, slide.elements[at + 2].text], ['26', '増減\n+10']);
+  // 前回の時点に粗利の列が無ければ（known: false）、前回比は「データなし」
+  const unknown = plain(g.mtgSummarySlide_(Object.assign({}, made, {grossBridge: {start: 0, end: 50, known: false, baseStart: {amount: 0, gross: 0}}}),
+    {states: false, weighted: true, scenarioTile: true}));
+  const at2 = unknown.elements.findIndex(el => el.role === 'tile' && el.text === 'FY' + year + '粗利(売上×粗利率)');
+  assert.strictEqual(unknown.elements[at2 + 2].text, '増減\n' + gas.get('MTG_OPTIONS').gapText);
   const head = slide.elements[at];
   assert.deepStrictEqual(head.spans.map(sp => head.text.slice(sp.start, sp.end)), ['(売上×粗利率)']);
   assert.ok(head.spans[0].size < head.size, '括弧の中は見出しより小さい字');
-  assert.strictEqual(slide.elements[at + 2].color, gas.get('MTG_OPTIONS').colors.muted, '計算のしかたは灰色の小さな字');
+  assert.strictEqual(slide.elements[at + 2].color, gas.get('MTG_OPTIONS').colors.muted, '前回比の1段目は灰色の小さな字');
   // 数字の大きさはすべての箱でそろえる
   assert.strictEqual(new Set(slide.elements.filter(el => el.role === 'tile-value' && el.role !== 'gap' && el.text !== gas.get('MTG_OPTIONS').gapText).map(el => el.size)).size, 1);
   // 粗利率の出し方は出典の行に書く
-  assert.match(slide.note, /粗利率＝想定粗利÷想定売上（粗利入力済み案件）/);
+  assert.match(slide.note, /粗利率＝想定粗利÷想定売上（粗利入力済み案件。今回 25\.0%）/, '今回の粗利率は出典の行に');
 });
