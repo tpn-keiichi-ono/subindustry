@@ -128,7 +128,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.deepStrictEqual(nums('合計'), [s.bridge.endCount + '件（±0）', '96（+20）', G]);
   // いちばん下のまとまりは「失注・削除」で、件数・金額は「—」（変化のあった案件だけを見せる。2026/12/15）
   assert.ok(!rowOf('失注・保留・削除'), '報告案件版は「失注・保留・削除」と書かない');
-  assert.deepStrictEqual([1, 2, 4, 5].map(i => rowOf('失注・削除').cells[i].text), ['—', '—', '—', '—']);
+  assert.deepStrictEqual([1, 2, 4, 5].map(i => rowOf('失注・削除').cells[i].text), ['0件（±0）', '—', '—', '—'], '件数は今の失注の件数と前回比、金額は「—」');
   // （）の前回比は、増えたら青・減ったら赤・同じなら薄い字
   const color = cell => cell.spans[1].color;
   const C = gas.get('MTG_OPTIONS').colors;
@@ -982,4 +982,16 @@ test('報告案件版のサマリーの上の段（2026/12/10）：金額は小�
   // 前の版の会議サマリ（箱が4つ）は今までどおり小数第1位まで
   const old = plain(g.mtgSummarySlide_(big));
   assert.ok(old.elements.some(el => el.role === 'tile-value' && /3,185\.6/.test(el.text)));
+});
+
+test('報告案件版のサマリーの「失注・削除」の行（2026/12/15）：前回のあとで失注になった案件は、件数が今の失注の件数と（+1）、元のまとまりは（▲1）', () => {
+  const {gas, g, sheet} = setup();
+  g.recordDiffEdit(gas.edit(sheet, 'F4', '失注'));   // B社：D → 失注
+  const s = summarize(g, '新FMT');
+  const table = plain(g.mtgSummarySlide_(s, {states: false, weighted: true, scenarioTile: true})).elements.find(el => el.type === 'table');
+  const rowOf = label => table.rows.find(r => r.cells[0].text.indexOf(label) === 0);
+  assert.strictEqual(rowOf('失注・削除').cells[1].text, '1件（+1）');
+  assert.strictEqual(rowOf('D').cells[1].text, '0件（▲1）');
+  assert.match(rowOf('失注・削除').cells[3].text, /B社/, '変化のあった案件に B社');
+  assert.strictEqual(rowOf('合計').cells[1].text, s.bridge.endCount + '件（▲1）', '合計は失注を除く');
 });
