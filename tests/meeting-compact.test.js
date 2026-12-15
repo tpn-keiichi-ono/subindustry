@@ -1375,18 +1375,18 @@ test('報告案件版のサマリーの表：今年度の売上（FY前半期＋
   assert.deepStrictEqual([1, 2, 4].map(i => rowOf('失注').cells[i].text), ['1件（±0）', '—', '—']);
   assert.strictEqual(rowOf('合計').cells[1].text.split('（')[0], (s.bridge.endCount + 1) + '件');
   assert.strictEqual(rowOf('合計').cells[2].text.split('（')[0], g.mtgAmount_(s.bridge.end), '期待値の合計は失注を除く（上の期待値合計と同じ）');
-  // 上の段の5つ目の数字：今年度の売上合計（失注除く）と前回比、6つ目は粗利合計（2026/12/10。このシートは粗利の列が無いので「データなし」）。
-  // 6つ並べるので、見出しの「・百万円」「（失注除く）」を省き、前回比は2段
+  // 上の段は7つ（2026/12/15）：案件数・想定売上合計・想定粗利合計・期待値合計・シナリオ見込額・今年度の売上合計（失注除く）と前回比・今年度の粗利
+  // （このシートは粗利の列が無いので、想定粗利合計・今年度の粗利は「データなし」）。見出しの「・百万円」「（失注除く）」を省き、前回比は2段
   const labels = slide.elements.filter(el => el.role === 'tile').map(el => el.text);
-  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '期待値合計', 'シナリオ見込額', 'FY' + fiscalYear() + '売上合計', '粗利合計']);
+  assert.deepStrictEqual(labels, ['案件数', '想定売上合計', '想定粗利合計', '期待値合計', 'シナリオ見込額', 'FY' + fiscalYear() + '売上合計', 'FY' + fiscalYear() + '粗利']);
   const values = slide.elements.filter(el => el.role === 'tile-value').map(el => el.text);
-  assert.strictEqual(values[4], '110');
+  assert.strictEqual(values[5], '110');
   const sb = plain(s.salesBridge);
   const subs = slide.elements.filter(el => el.role === 'tile-sub');
   assert.strictEqual(subs[subs.length - 1].text, g.mtgVersus_(s).trim() + '\n' + g.mtgSigned_(sb.end - sb.start));
   // どの数字も箱の中に収まる（大きな数字と前回比が重ならない）
   const S = gasOf(g).S;
-  const tw = (S.w - 5 * 8) / 6;
+  const tw = (S.w - 6 * 8) / 7;
   subs.forEach(sub => {
     const value = slide.elements[slide.elements.indexOf(sub) - 1];
     const i = Math.floor((sub.x - S.x) / (tw + 8));

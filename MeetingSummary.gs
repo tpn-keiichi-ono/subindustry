@@ -4982,6 +4982,7 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
   // 今年度の売上（FY前半期＋後半期の列。今の値だけ。列が無ければ year は null で、表は「データなし」）
   const out = {salesYear: year || null, salesTotal: 0, hasGross: !!hasGross, grossTotal: 0,
     lost: {count: 0, startCount: 0},
+    grossBase: {amount: 0, gross: 0, count: 0},
     // 確度の無いまとまり（closed。失注を除くので、保留・ステータスが空・確度の分からないステータス）の、理由ごとの今の件数（報告案件版の「確度なし」の行の※。2026/12/15）
     otherReasons: {hold: 0, blank: 0, unknown: 0}};   // 失注の件数の今と前回（報告案件版の「失注」の行。前回は前回のステータスが失注で、今もシートにある案件。2026/12/15）
   // startSales・startGross（前回の時点の売上・粗利を、前回のステータスのまとまりで数える）は mtgSalesBridge_・mtgGrossBridge_ が入れる（2026/12/10）
@@ -4997,7 +4998,9 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
       out.otherReasons[mtgStatusKind_(d.status) === 'hold' ? 'hold' : String(d.status || '').trim() ? 'unknown' : 'blank']++;
     }
     if (inScope(d.status)) { const g = out[mtgCompositionKey_(d.status, d.weighted)]; g.count++; g.value += d.weighted || 0; g.sales += salesOf(d); out.salesTotal += salesOf(d);
-      g.gross += d.grossProfit || 0; out.grossTotal += d.grossProfit || 0; }
+      g.gross += d.grossProfit || 0; out.grossTotal += d.grossProfit || 0;
+      // 粗利率の元（粗利の入った案件の想定売上・粗利。FY26粗利 = FY26売上 × 粗利率。2026/12/15）
+      if (d.grossProfit != null) { out.grossBase.amount += d.amount || 0; out.grossBase.gross += d.grossProfit; out.grossBase.count++; } }
     const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
     if (item) { if (item.base && inScope(item.base.status)) addStart(item.base.status, item.base.weighted); }
     else if (inScope(d.status)) addStart(d.status, d.weighted);
@@ -6085,7 +6088,7 @@ function mtgSummarySlide_(s, options) {
   const build = () => {
     const head = mtgHeadRow_(columns, withDelta
       ? ['今回のステータス', '件数' + deltaNote, '期待値' + deltaNote, '変化のあった案件（期待値順。（）は変わったこと）',
-        'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上' + deltaNote, '粗利' + deltaNote]
+        'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上' + deltaNote, '想定粗利' + deltaNote]
       : ['今回のステータス', '件数', opt.weighted ? '期待値' : '想定売上', '主な案件（' + (opt.weighted ? '期待値' : '想定売上') + '順。（）は変わったこと）'], lay.body);
     const rows = all.map(line => rowOf(line, 1, lay));
     return {head, rows, fixed: top + lay.th + lay.after + (withStates ? 2 : 1) * (lay.headH + lay.headGap) + (withStates ? lay.gap : 0) + head.h};
@@ -6137,48 +6140,66 @@ function mtgSummarySlide_(s, options) {
       : {label: '期待値合計（失注除く・百万円）', value: amount(b.end), sub: versus(diff(b.end, b.start))},
     opt.scenarioTile ? mtgScenarioTile_(s, vs, amount, diff) : {label: '入力内容の確認事項', value: k.alerts + '項目', sub: k.alerts ? k.alertDeals + '案件・責任者 ' + k.owners + '名' : ''}
   ];
-  // 報告案件版（構成の表）は5つ目に今年度の売上合計（失注除く。FY前半期＋後半期の列。前回比は mtgSalesBridge_。2026/12/04）
+  // 報告案件版（構成の表）は7つ：案件数・想定売上合計・想定粗利合計・期待値合計・シナリオ見込額・今年度の売上合計・今年度の粗利（2026/12/15）
   if (withDelta) {
     const sb = s.salesBridge;
-    const label = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now)) + '売上合計（失注除く）';
-    tiles.push(!s.composition.salesYear || !sb ? {label, value: G, gap: true}
-      : {label, value: amount(sb.end), sub: versus(diff(sb.end, sb.start))});
-    // 6つ目に粗利合計（失注除く。粗利（百万）の今の値の合計）と前回比（mtgGrossBridge_。前回の時点に粗利の列が無ければ「データなし」）。
-    // 列が無いシートは「データなし」。2026/12/10
     const gb = s.grossBridge;
-    tiles.push(s.composition.hasGross && gb ? {label: '粗利合計（失注除く）', value: amount(gb.end),
+    const year = 'FY' + (s.composition.salesYear || mtgFiscalYearKey_(s.now));
+    // 想定粗利合計（失注除く。粗利（百万）の今の値の合計）と前回比（mtgGrossBridge_。前回の時点に粗利の列が無ければ「データなし」）。想定売上の右に置く
+    const grossTile = s.composition.hasGross && gb ? {label: '想定粗利合計（失注除く）', value: amount(gb.end),
       sub: gb.known ? versus(diff(gb.end, gb.start)) : vs + G}
-      : {label: '粗利合計（失注除く）', value: G, gap: true});
+      : {label: '想定粗利合計（失注除く）', value: G, gap: true};
+    tiles.splice(2, 0, grossTile);
+    // 今年度の売上合計（失注除く。FY前半期＋後半期の列。前回比は mtgSalesBridge_。2026/12/04）
+    tiles.push(!s.composition.salesYear || !sb ? {label: year + '売上合計（失注除く）', value: G, gap: true}
+      : {label: year + '売上合計（失注除く）', value: amount(sb.end), sub: versus(diff(sb.end, sb.start))});
+    // 今年度の粗利 = 今年度の売上合計 × 粗利率（想定粗利 ÷ 想定売上。粗利の入った案件だけで計算）。前回比の代わりに計算のしかたを小さく書く
+    const base = s.composition.grossBase || {amount: 0, gross: 0};
+    const rate = base.amount > 0 ? base.gross / base.amount : null;
+    tiles.push(!s.composition.salesYear || !sb || !s.composition.hasGross || rate == null ? {label: year + '粗利', value: G, gap: true}
+      : {label: year + '粗利', value: amount(sb.end * rate), sub: '売上×粗利率 ' + (Math.round(rate * 1000) / 10).toFixed(1) + '%'});
   }
   const five = tiles.length > 4;
   const tw = (S.w - (tiles.length - 1) * 8) / tiles.length;
   const th = lay.th;
+  // 大きな数字と前回比が箱の左右に余裕をもって入る大きさ（数字 15pt → 11pt、前回比 7.5pt → 6.5pt。左右に 8pt ずつあける。
+  // 太字・Slides の字幅の分を見込んで、数字の幅は 1.12 倍で見積もる。2026/12/10 に箱からはみ出したため）。
+  // 大きさはすべての箱でそろえる（いちばん入りにくい箱に合わせる。2026/12/15）
+  // 前回比の1段目（比べ方）は、表の列の見出しと同じ短い言い方（「12/4比」。入らない言い方（「直近14日間で」など）は「増減」）
+  const subOf = t => {
+    const cut = t.sub.lastIndexOf(' ');
+    if (cut <= 0) return t.sub;
+    const head = t.sub.slice(0, cut);
+    return (head === vs.trim() ? deltaHead : head) + '\n' + t.sub.slice(cut + 1);
+  };
+  const fit = {size: 15, subSize: 7.5};
+  if (five) {
+    const widthOf = (t, size, subSize) => mtgTextWidth_(t.value, size) * 1.12 + 5 + Math.max.apply(null, subOf(t).split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
+    tiles.filter(t => !t.gap && t.sub).forEach(t => {
+      while (widthOf(t, fit.size, fit.subSize) > tw - 16 && fit.size > 11) fit.size -= 0.5;
+      while (widthOf(t, fit.size, fit.subSize) > tw - 16 && fit.subSize > 6.5) fit.subSize -= 0.5;
+    });
+  }
   tiles.forEach((t, i) => {
     const x = S.x + i * (tw + 8);
     if (five) {
       // 5つ以上並べるときは箱が狭いので、見出しの「・百万円」を省き（単位は出典の行にある）、前回比は大きな数字の右に2段（「11/20比」と増減）で書く
       t.label = t.label.replace('・百万円', '');
-      // 6つのときはさらに「（失注除く）」も省く（失注を除くことは出典の行の注記にある）
+      // 6つ以上のときはさらに「（失注除く）」も省く（失注を除くことは出典の行の注記にある）
       if (tiles.length > 5) t.label = t.label.replace('（失注除く）', '');
       el.push({type: 'box', x, y: top, w: tw, h: th, fill: t.gap ? c.gap : c.white, line: t.gap ? c.gapLine : c.frame, lineWeight: 0.75,
         dash: !!t.gap, shape: 'RECTANGLE', role: t.gap ? 'gap' : undefined});
       el.push(mtgBox_(x, top, tw, 14, mtgWrap_(t.label, tw, 8.5, 1)[0],
         {size: 8.5, bold: true, color: c.white, fill: c.green, shape: 'RECTANGLE', align: 'CENTER', role: 'tile'}));
       if (t.gap || !t.sub) {
-        el.push(mtgBox_(x, top + 14, tw, th - 14, t.value, {size: t.gap ? 11 : 15, bold: true, color: t.gap ? c.dark : c.greenDark, align: 'CENTER', role: 'tile-value',
-          spans: [{start: 0, end: t.value.length, size: t.gap ? 11 : 15, bold: true, color: t.gap ? c.dark : c.greenDark}]}));
+        const big = t.gap ? 11 : fit.size;
+        el.push(mtgBox_(x, top + 14, tw, th - 14, t.value, {size: big, bold: true, color: t.gap ? c.dark : c.greenDark, align: 'CENTER', role: 'tile-value',
+          spans: [{start: 0, end: t.value.length, size: big, bold: true, color: t.gap ? c.dark : c.greenDark}]}));
         return;
       }
-      const cut = t.sub.lastIndexOf(' ');
-      const subText = cut > 0 ? t.sub.slice(0, cut) + '\n' + t.sub.slice(cut + 1) : t.sub;
-      // 大きな数字と前回比が箱の左右に余裕をもって入る大きさにする（数字 15pt → 11pt、前回比 7.5pt → 6.5pt。左右に 8pt ずつあける。
-      // 太字・Slides の字幅の分を見込んで、数字の幅は 1.12 倍で見積もる。2026/12/10 に箱からはみ出したため）
-      const room = tw - 16;
-      let size = 15;
-      let subSize = 7.5;
-      const widthOf = () => mtgTextWidth_(t.value, size) * 1.12 + 5 + Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
-      while (widthOf() > room && size > 11) size -= 0.5;
-      while (widthOf() > room && subSize > 6.5) subSize -= 0.5;
+      const subText = subOf(t);
+      const size = fit.size;
+      const subSize = fit.subSize;
       const vw = mtgTextWidth_(t.value, size) * 1.12;
       const sw = Math.max.apply(null, subText.split('\n').map(line => mtgTextWidth_(line, subSize))) * 1.05;
       const left = x + Math.max(0, (tw - vw - 5 - sw) / 2);
@@ -6206,7 +6227,8 @@ function mtgSummarySlide_(s, options) {
     el.push(heading(statesY, '現在の状態（進行中案件）'), {type: 'table', x: S.x, y: statesY + headH + headGap, columns, rows: states});
   }
   // 報告案件版は、表の合計の行の件数に失注を含むので、出典の行の注記もそう書く
-  const note = withDelta ? '※ 上の数字と表の金額は「失注」の行を除く（表の合計の件数は失注を含む）' : mtgAmountNote_();
+  // 今年度の粗利の箱（売上×粗利率）の粗利率の出し方も書く（出典の行が1行に入る長さ）
+  const note = withDelta ? '※ 上の数字・表の金額は失注除く（合計件数は失注含む）。粗利率＝想定粗利÷想定売上（粗利入力済み案件）' : mtgAmountNote_();
   return {title: MTG_TITLES.summary, lead, elements: el, note, compactFoot: withDelta || undefined};
 }
 
