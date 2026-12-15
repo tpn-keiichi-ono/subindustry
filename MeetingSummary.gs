@@ -4981,7 +4981,7 @@ function mtgScenarioSure_(list) {
 function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
   // 今年度の売上（FY前半期＋後半期の列。今の値だけ。列が無ければ year は null で、表は「データなし」）
   const out = {salesYear: year || null, salesTotal: 0, hasGross: !!hasGross, grossTotal: 0,
-    lost: {count: 0, startCount: 0}};   // 失注の件数の今と前回（「失注・削除」の行。前回は前回のステータスが失注の案件。削除した行も前回に数える。2026/12/15）
+    lost: {count: 0, startCount: 0}};   // 失注の件数の今と前回（報告案件版の「失注」の行。前回は前回のステータスが失注で、今もシートにある案件。2026/12/15）
   // startSales・startGross（前回の時点の売上・粗利を、前回のステータスのまとまりで数える）は mtgSalesBridge_・mtgGrossBridge_ が入れる（2026/12/10）
   mtgStatusGroups_([]).forEach(gr => { out[gr.key] = {count: 0, value: 0, sales: 0, gross: 0, startCount: 0, startValue: 0, startSales: 0, startGross: 0}; });
   const salesOf = d => (year ? [year + '前', year + '後'].reduce((t, k) => t + ((d.salesHalves || {})[k] || 0), 0) : 0);
@@ -4997,10 +4997,8 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
     if (!inScope(d.status)) out.lost.count++;
     if (item ? item.base && !inScope(item.base.status) : !inScope(d.status)) out.lost.startCount++;
   });
-  changes.filter(ch => ch.removed).forEach(ch => {
-    if (ch.base && inScope(ch.base.status)) addStart(ch.base.status, ch.base.weighted);
-    if (ch.base && !inScope(ch.base.status)) out.lost.startCount++;
-  });
+  // 削除した行は失注の件数に数えない（シートの失注の行の数と合うように）
+  changes.filter(ch => ch.removed).forEach(ch => { if (ch.base && inScope(ch.base.status)) addStart(ch.base.status, ch.base.weighted); });
   return out;
 }
 
@@ -5973,7 +5971,7 @@ function mtgSummarySlide_(s, options) {
     if (line.gap) {
       if (withDelta && line.closedRow) {
         const lost = s.composition.lost || {count: 0};
-        return mtgRow_(columns, [label, {text: lost.count + '件', size: lay.count, bold: true, color: c.greenDark, fill: c.white, align: 'END'}, dash('END'), mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap)), dash('END'), dash('END')], 0);
+        return mtgRow_(columns, [label, {text: lost.count + '件', size: lay.count, bold: true, color: c.ink, fill: c.white, align: 'END'}, dash('END'), mtgGapCell_({size: body, lines}, G + (line.gapShort ? '' : '：' + line.gap)), dash('END'), dash('END')], 0);
       }
       if (withDelta) {
         const cp = s.composition[line.key] || {count: 0, value: 0};
@@ -5988,12 +5986,12 @@ function mtgSummarySlide_(s, options) {
     if (withDelta) {
       const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
       const fill = line.total ? c.greenSoft : c.white;
-      // 「失注・削除」の行：件数は今の失注の件数と前回比（金額は数えないので「—」）
+      // 「失注」の行：件数は今の失注の件数と前回比（金額は数えないので「—」）。字は黒（合計に入らない行なので、ほかの行の緑・青・赤と分ける）
       if (line.closedRow) {
         const lost = s.composition.lost || {count: 0, startCount: 0};
-        return mtgRow_(columns, [label,
-          withPrev(lost.count + '件', lack.changes ? null : lost.count - lost.startCount, {size: lay.count, bold: true, color: c.greenDark, fill}, body),
-          dash('END'), names, dash('END'), dash('END')], 0);
+        const cell = withPrev(lost.count + '件', lack.changes ? null : lost.count - lost.startCount, {size: lay.count, bold: true, color: c.ink, fill}, body);
+        cell.spans.forEach(sp => { sp.color = c.ink; });
+        return mtgRow_(columns, [label, cell, dash('END'), names, dash('END'), dash('END')], 0);
       }
       const none = !cp.count && !cp.startCount;
       // 前回比（変更の記録が無ければ出さない）。売上・粗利の前回の値は、前回のステータスのまとまりで数えたもの（mtgSalesBridge_・mtgGrossBridge_）
@@ -6021,9 +6019,15 @@ function mtgSummarySlide_(s, options) {
     ], 0);
   };
   const groups = mtgBreakdown_(s);
-  // 報告案件版：いちばん下のまとまりは「失注・削除」とし、件数は今の失注の件数と前回比、金額は「—」（失注は金額に数えない）。
+  // 報告案件版：いちばん下のまとまりは「失注」とし、件数は今の失注の件数（シートの失注の行の数）と前回比（黒の字）、金額は「—」（失注は金額に数えない）。
+  // 変化のあった案件も、前回のあとで失注になった案件だけ（削除した行・保留などは出さない。件数と合わなくなるため）。
   // 合計の行には足さない（合計は失注を除く）。2026/12/15。保留の案件は合計の行には数える
-  if (withDelta) groups.moves.forEach(line => { if (line.key === 'closed') { line.label = '失注・削除'; line.closedRow = true; } });
+  if (withDelta) groups.moves.forEach(line => {
+    if (line.key !== 'closed') return;
+    line.label = '失注';
+    line.closedRow = true;
+    line.items = line.items.filter(ch => !(ch.removed || ch.category === 'removed') && mtgStatusKind_(ch.statusTo || '') === 'lost');
+  });
   // 前回比の列の見出し（2段の上）：前回比なら「11/20比」。列に入らない比べ方（「直近14日間」「10/17比（基準）」）は「増減」（比べた時点は表の見出しとリード文にある）
   const versusWord = vs.trim().replace(/で$/, '');
   const deltaHead = /比$/.test(versusWord) && mtgTextWidth_(versusWord, S.bodySize) <= 44 - S.cellPadX ? versusWord : '増減';
