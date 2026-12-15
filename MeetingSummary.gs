@@ -4389,11 +4389,11 @@ function mtgSummarize_(ss, name, context) {
   const salesByDeal = [];   // 案件ごとの今年度の売上（A＋B の今と前回。mtgSalesBridge_ が入れる）
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
     {year: mtgFiscalYearKey_(context.now), now: context.now, since, history, before: before && copy.table && copy.table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? before : null,
-      beforeStatus: before, removedLines, collect: salesByDeal, onStart: (status, v) => { composition[mtgStatusGroupOf_({statusTo: status})].startSales += v; }});
+      beforeStatus: before, removedLines, collect: salesByDeal, onStart: (status, v, weighted) => { composition[mtgCompositionKey_(status, weighted)].startSales += v; }});
   // 粗利合計の前回比（報告案件版のサマリーの上の段。2026/12/10。前回の時点に粗利の列が無かったら known: false）
   const grossBridge = table.has.grossProfit ? mtgGrossBridge_(deals, byKey, changed, changes,
     {since, history, before: before && copy.table && copy.table.has.grossProfit ? before : null, beforeStatus: before,
-      beforeLacks: !!(before && copy.table && !copy.table.has.grossProfit), removedLines, onStart: (status, v) => { composition[mtgStatusGroupOf_({statusTo: status})].startGross += v; }}) : null;
+      beforeLacks: !!(before && copy.table && !copy.table.has.grossProfit), removedLines, onStart: (status, v, weighted) => { composition[mtgCompositionKey_(status, weighted)].startGross += v; }}) : null;
   // シナリオごとの確度 A＋B の今年度の売上（統合版（報告用）の「RXシナリオの状況」。2026/12/09。今年度の売上の列が無ければ null）
   const scenarioSure = table.has.scenario && table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? mtgScenarioSure_(salesByDeal) : null;
 
@@ -4985,16 +4985,18 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
     // 確度の無いまとまり（closed。失注を除くので、保留・ステータスが空・確度の分からないステータス）の、理由ごとの今の件数（報告案件版の「確度なし」の行の※。2026/12/15）
     otherReasons: {hold: 0, blank: 0, unknown: 0}};   // 失注の件数の今と前回（報告案件版の「失注」の行。前回は前回のステータスが失注で、今もシートにある案件。2026/12/15）
   // startSales・startGross（前回の時点の売上・粗利を、前回のステータスのまとまりで数える）は mtgSalesBridge_・mtgGrossBridge_ が入れる（2026/12/10）
-  mtgStatusGroups_([]).forEach(gr => { out[gr.key] = {count: 0, value: 0, sales: 0, gross: 0, startCount: 0, startValue: 0, startSales: 0, startGross: 0}; });
+  // unbooked：期待値が空・数値でない案件（金額の合計に入らないので、確度のまとまりに入れず別に数える。報告案件版の「期待値未入力」の行。2026/12/15）
+  mtgStatusGroups_([]).concat([{key: 'unbooked'}]).forEach(gr => {
+    out[gr.key] = {count: 0, value: 0, sales: 0, gross: 0, startCount: 0, startValue: 0, startSales: 0, startGross: 0};
+  });
   const salesOf = d => (year ? [year + '前', year + '後'].reduce((t, k) => t + ((d.salesHalves || {})[k] || 0), 0) : 0);
-  const groupOf = status => mtgStatusGroupOf_({statusTo: status});
   const inScope = status => !mtgExcludedStatus_(status);
-  const addStart = (status, weighted) => { const g = out[groupOf(status)]; g.startCount++; g.startValue += weighted || 0; };
+  const addStart = (status, weighted) => { const g = out[mtgCompositionKey_(status, weighted)]; g.startCount++; g.startValue += weighted || 0; };
   deals.forEach(d => {
-    if (inScope(d.status) && groupOf(d.status) === 'closed') {
+    if (inScope(d.status) && mtgCompositionKey_(d.status, d.weighted) === 'closed') {
       out.otherReasons[mtgStatusKind_(d.status) === 'hold' ? 'hold' : String(d.status || '').trim() ? 'unknown' : 'blank']++;
     }
-    if (inScope(d.status)) { const g = out[groupOf(d.status)]; g.count++; g.value += d.weighted || 0; g.sales += salesOf(d); out.salesTotal += salesOf(d);
+    if (inScope(d.status)) { const g = out[mtgCompositionKey_(d.status, d.weighted)]; g.count++; g.value += d.weighted || 0; g.sales += salesOf(d); out.salesTotal += salesOf(d);
       g.gross += d.grossProfit || 0; out.grossTotal += d.grossProfit || 0; }
     const item = byKey.get(d.key) === d ? changed.get(d.key) : null;
     if (item) { if (item.base && inScope(item.base.status)) addStart(item.base.status, item.base.weighted); }
@@ -5005,6 +5007,11 @@ function mtgComposition_(deals, byKey, changed, changes, year, hasGross) {
   // 削除した行は失注の件数に数えない（シートの失注の行の数と合うように）
   changes.filter(ch => ch.removed).forEach(ch => { if (ch.base && inScope(ch.base.status)) addStart(ch.base.status, ch.base.weighted); });
   return out;
+}
+
+/** 構成の表のまとまり（mtgComposition_）：期待値が空・数値でなければ 'unbooked'、ほかはステータスのまとまり（mtgStatusGroupOf_） */
+function mtgCompositionKey_(status, weighted) {
+  return weighted == null ? 'unbooked' : mtgStatusGroupOf_({statusTo: status});
 }
 
 /**
@@ -5248,7 +5255,7 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     if (byKey.get(d.key) !== d) {
       if (now) {
         out.start += value;
-        if (ctx.onStart) ctx.onStart(d.status, value);
+        if (ctx.onStart) ctx.onStart(d.status, value, d.weighted);
         if (sure(d.status) && inYear(d.planMonth)) out.sureStart += value;
       }
       if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: nowSure});
@@ -5263,7 +5270,7 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const v = was ? before(d.key, d.salesHalves) : 0;
     if (was) {
       out.start += v;
-      if (ctx.onStart) ctx.onStart(status, v);
+      if (ctx.onStart) ctx.onStart(status, v, ctx.beforeStatus ? prev && prev.weighted : item ? item.base && item.base.weighted : d.weighted);
       if (sure(status) && inYear(month)) out.sureStart += v;
     }
     if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: was && sure(status) ? v : 0});
@@ -5272,7 +5279,7 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const line = (ctx.removedLines || []).filter(r => ctx.history.root(r.key) === c.key || r.key === c.key).pop();
     const v = before(c.key, line ? line.salesHalves : null);
     out.start += v;
-    if (ctx.onStart) ctx.onStart(c.base.status, v);
+    if (ctx.onStart) ctx.onStart(c.base.status, v, c.base.weighted);
     if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText))) out.sureStart += v;
     if (ctx.collect) ctx.collect.push({scenarios: c.scenarios || [], now: 0, prev: sure(c.base.status) ? v : 0});
   });
@@ -5309,22 +5316,22 @@ function mtgGrossBridge_(deals, byKey, changed, changes, ctx) {
     const now = inScope(d.status);
     if (now) out.end += d.grossProfit || 0;
     // 同じ名前の2行目以降は、前回も同じ値とみなす（mtgBridge_ と同じ）
-    const add = (status, v) => { out.start += v; if (ctx.onStart) ctx.onStart(status, v); };
+    const add = (status, v, weighted) => { out.start += v; if (ctx.onStart) ctx.onStart(status, v, weighted); };   // weighted：前回の期待値（空なら null）
     if (byKey.get(d.key) !== d) {
-      if (now) add(d.status, d.grossProfit || 0);
+      if (now) add(d.status, d.grossProfit || 0, d.weighted);
       return;
     }
     const item = changed.get(d.key);
     const prev = ctx.beforeStatus ? ctx.beforeStatus.get(d.key) : null;
     const was = ctx.beforeStatus ? !!prev && inScope(prev.status) : item ? !!item.base && inScope(item.base.status) : now;
     const status = ctx.beforeStatus ? prev && prev.status : item ? item.base && item.base.status : d.status;   // 前回のステータス
-    if (was) add(status, before(d.key, d.grossProfit));
+    if (was) add(status, before(d.key, d.grossProfit), ctx.beforeStatus ? prev && prev.weighted : item ? item.base && item.base.weighted : d.weighted);
   });
   changes.filter(c => c.removed && c.base && inScope(c.base.status)).forEach(c => {
     const line = (ctx.removedLines || []).filter(r => ctx.history.root(r.key) === c.key || r.key === c.key).pop();
     const v = before(c.key, line ? line.grossProfit : null);
     out.start += v;
-    if (ctx.onStart) ctx.onStart(c.base.status, v);
+    if (ctx.onStart) ctx.onStart(c.base.status, v, c.base.weighted);
   });
   return out;
 }
@@ -5992,8 +5999,9 @@ function mtgSummarySlide_(s, options) {
       const cp = line.total || s.composition[line.key] || {count: 0, value: 0, startCount: 0, startValue: 0};
       const fill = line.total ? c.greenSoft : c.white;
       // 「失注」の行：件数は今の失注の件数と前回比（金額は数えないので「—」）。字は黒（合計に入らない行なので、ほかの行の緑・青・赤と分ける）
-      // 「確度なし」の行：件数・金額・前回比はほかの行と同じ。変化のあった案件の列は※で理由（灰色の字）
-      if (line.otherRow) names = {text: line.reason, size: body, lines, fill: c.white, color: c.muted};
+      // 「確度なし」「期待値未計上」の行：件数・金額・前回比はほかの行と同じ。変化のあった案件の列は※で理由（灰色の字）
+      // ※は1行（表がページに入るように。長ければ字を小さくする）
+      if (line.otherRow) names = {text: line.reason, size: body, lines: 1, fill: c.white, color: c.muted};
       if (line.closedRow) {
         const lost = s.composition.lost || {count: 0, startCount: 0};
         const cell = withPrev(lost.count + '件', lack.changes ? null : lost.count - lost.startCount, {size: lay.count, bold: true, color: c.ink, fill}, body);
@@ -6012,7 +6020,8 @@ function mtgSummarySlide_(s, options) {
       return mtgRow_(columns, [
         line.total ? {text: line.label, size: body, bold: true, color: c.ink, fill} : label,
         withPrev(cp.count + '件', none ? null : delta(cp.count, cp.startCount), {size: lay.count, bold: true, color: c.greenDark, fill}, body),
-        none ? dash('END') : withPrev(mtgAmount_(cp.value), delta(cp.value, cp.startValue), {size: body, fill, bold: !!line.total}, body),
+        // 「期待値未計上」の行は期待値を「—」（件数・売上・粗利と前回比はほかの行と同じ）
+        none || line.unbookedRow ? dash('END') : withPrev(mtgAmount_(cp.value), delta(cp.value, cp.startValue), {size: body, fill, bold: !!line.total}, body),
         line.total ? {text: '', size: body, fill} : names,
         salesCell(sales, fill, body, !!line.total, salesDelta),
         grossCell(gross, fill, body, !!line.total, grossDelta)
@@ -6039,7 +6048,17 @@ function mtgSummarySlide_(s, options) {
         .filter(([key]) => r[key]).map(([key, name]) => name + ' ' + r[key] + '件');
       const at = groups.moves.findIndex(line => line.key === 'closed');
       groups.moves.splice(at, 0, {label: '確度なし', key: 'closed', items: [], otherRow: true,
-        reason: '※ ' + (parts.length ? parts.join('・') + '\n' : '') + '確度が無いため上の行に入れず、合計に含めています'});
+        reason: '※ ' + (parts.length ? parts.join('・') : '') + '（確度が無い）'});
+    }
+  }
+  // 期待値が空・数値でない案件は、件数・売上・粗利には数えるが期待値の合計に入らないので、確度の行に入れず「期待値未計上」の行に数える
+  // （リード文の「期待値が空・数値でない N件は金額の合計に含めていない」と同じ案件。今か前回に1件でもあるときだけ。2026/12/15）
+  if (withDelta) {
+    const unbooked = s.composition.unbooked || {count: 0, startCount: 0};
+    if (unbooked.count || unbooked.startCount) {
+      const at = groups.moves.findIndex(line => line.key === 'closed' && !line.otherRow);
+      groups.moves.splice(at, 0, {label: '期待値未計上', key: 'unbooked', items: [], otherRow: true, unbookedRow: true,
+        reason: '※ 期待値が空・数値でない（期待値は合計外）'});
     }
   }
   if (withDelta) groups.moves.forEach(line => {
