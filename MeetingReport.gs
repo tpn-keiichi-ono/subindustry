@@ -837,7 +837,8 @@ function mtgReportValue_(b, item) {
   const rounded = delta == null ? null : Math.round(delta * 10) / 10;
   const prev = '前回：' + (item.isNew ? R.newText : mtgAmount_(item.prevWeighted));
   const amounts = '想定売上：' + mtgAmount_(item.amount) +
-    (item.hasGrossProfit ? '　／　粗利：' + (item.grossProfit == null ? MTG_OPTIONS.blankText : mtgAmount_(item.grossProfit)) : '');
+    // 粗利は「想定粗利」と書く（期待値の枠の中なので、期待値をかけた粗利に見えないように。想定売上と対で書く。2026/12/16）
+    (item.hasGrossProfit ? '　／　想定粗利：' + (item.grossProfit == null ? MTG_OPTIONS.blankText : mtgAmount_(item.grossProfit)) : '');
   // 行ごとに高さを決めた箱に分け、上下の中央に置く（数字の行と、その下の「前回」の行・想定売上と粗利の行）
   const rowH = 13;
   const y1 = b.y + L.head + 5;   // 枠の見出し（下端は枠の上から約 17pt）にバッジがかからないように下げる
@@ -851,8 +852,8 @@ function mtgReportValue_(b, item) {
   const spans = [{start: 0, end: now.length, bold: true, color: item.weighted == null ? c.faint : c.ink}];
   if (deltaText) spans.push({start: now.length, end: first.length, bold: true, color: rounded > 0 ? c.plus : rounded < 0 ? c.minus : c.faint});
   // 粗利の数字は想定売上と同じ字（未入力は薄い字）
-  const grossAt = amounts.indexOf('粗利：');
-  const amountSpans = grossAt >= 0 && item.grossProfit == null ? [{start: grossAt + 3, end: amounts.length, color: c.faint}] : undefined;
+  const grossAt = amounts.indexOf('想定粗利：');
+  const amountSpans = grossAt >= 0 && item.grossProfit == null ? [{start: grossAt + 5, end: amounts.length, color: c.faint}] : undefined;
   return [mtgReportFrame_(b.x, b.y, b.w, b.h, '期待値（百万円）'),
     mtgBox_(b.x, y1, b.w, rowH, first, {size: R.boxSize, color: c.ink, spans, valign: 'MIDDLE', role: 'report-value'}),
     mtgBox_(b.x, y2, b.w, rowH, prev, {size: sub, color: c.muted, valign: 'MIDDLE', role: 'report-value'}),

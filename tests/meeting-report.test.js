@@ -895,11 +895,11 @@ test('報告案件の期待値の枠（2026/12/10）：3行目に想定売上と
   const base = {weighted: 70, prevWeighted: 50, amount: 100, isNew: false};
   const lines = item => plain(g.mtgReportValue_(b, Object.assign({}, base, item))).filter(el => el.role === 'report-value');
   const full = lines({hasGrossProfit: true, grossProfit: 32});
-  assert.deepStrictEqual(full.map(el => el.text), ['70　+20', '前回：50', '想定売上：100　／　粗利：32']);
+  assert.deepStrictEqual(full.map(el => el.text), ['70　+20', '前回：50', '想定売上：100　／　想定粗利：32']);
   full.forEach(el => assert.ok(el.y + el.h <= b.y + b.h, '枠の中に収まる：' + el.text));
   assert.strictEqual(full[1].size, full[2].size, '2行目と3行目は同じ大きさ');
   const blank = lines({hasGrossProfit: true, grossProfit: null})[2];
-  assert.strictEqual(blank.text, '想定売上：100　／　粗利：未入力');
+  assert.strictEqual(blank.text, '想定売上：100　／　想定粗利：未入力');
   assert.deepStrictEqual(blank.spans.map(sp => blank.text.slice(sp.start, sp.end)), ['未入力']);
   assert.strictEqual(lines({hasGrossProfit: false, grossProfit: 32})[2].text, '想定売上：100', '粗利の列が無ければ想定売上だけ');
 });
