@@ -341,6 +341,81 @@ function mtgHomeworkSlides_(s) {
     elements: [{type: 'table', x: S.x, y: S.top, columns, rows: p.rows}]}));
 }
 
+/* ---------------- ふりかえり（2026/12/16） ---------------- */
+
+/**
+ * ふりかえり（MTG_OPTIONS.review のシートから読む。読むだけ）。name はこの資料のサブインダストリー。
+ * {sheet, items: [{head: 項目の見出し（B列から順）, text: 中身}], found: このサブインダストリーの行があるか, gap: 読めない理由（シート・見出しが無い）}
+ */
+function mtgReviewOf_(ss, name) {
+  const V = MTG_OPTIONS.review;
+  const out = {sheet: V.sheet, items: [], found: false, gap: ''};
+  const sheet = ss.getSheetByName(V.sheet);
+  if (!sheet) return Object.assign(out, {gap: '「' + V.sheet + '」シートが無い'});
+  const rows = sheet.getLastRow();
+  const cols = sheet.getLastColumn();
+  const shown = rows && cols ? sheet.getRange(1, 1, rows, cols).getDisplayValues() : [];
+  const cell = (r, c) => String(shown[r][c] == null ? '' : shown[r][c]).trim();
+  const nameRow = shown.findIndex((line, r) => cell(r, 0) === V.nameLabel);
+  if (nameRow < 1) return Object.assign(out, {gap: '「' + V.sheet + '」シートの A列に「' + V.nameLabel + '」の見出しが無い'});
+  // 項目の見出し：nameLabel の行の1つ上の行の B列から右（見出しの空の列は使わない）
+  const heads = [];
+  for (let c = 1; c < cols; c++) if (cell(nameRow - 1, c)) heads.push({col: c, head: cell(nameRow - 1, c)});
+  if (!heads.length) return Object.assign(out, {gap: '「' + V.sheet + '」シートに項目の見出しが無い'});
+  // サブインダストリーの行（前の名前は今の名前に）
+  const resolve = diffSheetNameResolver_();
+  for (let r = nameRow + 1; r < rows; r++) {
+    if (!cell(r, 0) || resolve(cell(r, 0)) !== name) continue;
+    out.found = true;
+    out.items = heads.map(h => ({head: h.head, text: String(shown[r][h.col] == null ? '' : shown[r][h.col]).trim()}));
+    break;
+  }
+  if (!out.found) out.items = heads.map(h => ({head: h.head, text: ''}));
+  return out;
+}
+
+/**
+ * ふりかえりのスライド（報告案件版。前回の宿題事項の次）：シートの項目（B列から順）を縦に並べた表（左に項目の見出し、右に中身）。
+ * 字は読みやすい大きさ（10.5pt）から、1枚に入るまで 8pt まで小さくする（省略しない）。空の項目は「未入力」。
+ * シートが無ければ「データなし」、このサブインダストリーの行が無ければ、項目だけ並べて「未入力」
+ */
+function mtgReviewSlides_(s) {
+  const S = MTG_SLIDE;
+  const c = MTG_OPTIONS.colors;
+  const V = MTG_OPTIONS.review;
+  const r = s.review || {items: [], gap: ''};
+  const title = MTG_TITLES.review;
+  const columns = mtgColumns_([130, S.w - 130], 1);
+  if (r.gap) {
+    return [{title, lead: 'ふりかえりは' + MTG_OPTIONS.gapText + '（' + r.gap + '）。',
+      elements: mtgEmptyTable_(columns, mtgHeadRow_(columns, ['項目', '内容']), 'gap', r.gap)}];
+  }
+  // リード文は無し（項目の見出しが表にあるので）。行が無いときだけ、そう書く
+  const lead = r.found ? '' : '「' + (r.sheet || V.sheet) + '」シートに「' + s.name + '」の行が無い。';
+  const top = lead ? S.top : S.summaryTop;
+  const build = size => r.items.map(it => {
+    const blank = !it.text;
+    const row = mtgRow_(columns, [
+      {text: it.head, size, bold: true, color: c.ink, fill: c.greenSoft, lines: 3},
+      Object.assign({text: blank ? MTG_OPTIONS.blankText : it.text, size, lines: 8, fill: c.white}, blank ? {color: c.faint} : {})
+    ], Math.round(size * 3));
+    // 本文は見積もりの改行を入れず、シートの文をそのまま（折り返しは Google スライドに任せる。前回の宿題事項と同じ）
+    // 見出し・本文とも上下の中央に（行の高さを下まで広げても、見出しと本文の高さがそろうように）
+    row.cells[0] = Object.assign({}, row.cells[0], {valign: 'MIDDLE'});
+    row.cells[1] = Object.assign({}, row.cells[1], {text: blank ? MTG_OPTIONS.blankText : it.text, valign: 'MIDDLE'});
+    return row;
+  });
+  // 1枚に入るいちばん大きい字（10.5pt から 0.5pt ずつ 8pt まで）。下にあいた分は行に分けて高くする（ページの下が空かないように）
+  let rows = build(8);
+  for (let size = S.leadSize; size >= 8 - 1e-9; size -= 0.5) {
+    const tried = build(size);
+    if (top + tried.reduce((n, row) => n + row.h, 0) <= S.bottom) { rows = tried; break; }
+  }
+  const room = S.bottom - top - rows.reduce((n, row) => n + row.h, 0);
+  if (room > 0 && rows.length) rows = rows.map(row => Object.assign({}, row, {h: row.h + Math.min(room / rows.length, 40)}));
+  return [{title, lead, elements: [{type: 'table', x: S.x, y: top, columns, rows}]}];
+}
+
 /** 作る前の確かめ（資料を作る画面）の、報告案件版の説明（MeetingSchedule.gs の checkMeetingRun が、会議サマリの確かめの前に付ける） */
 function mtgReportCheckText_() {
   const o = MTG_OPTIONS;
@@ -363,9 +438,9 @@ function mtgReportSlides_(s, start) {
   // 報告案件のあとに、前回から変化のある案件（Appendix ① が無いので全件を載せ、「全件は Appendix ① を参照」と書かない）。
   // 報告フラグのある案件は、それぞれのページがあるので表に載せない（2026/11/11）
   const moves = mtgMovesSlide_(s, false, {all: true, exclude: new Set(reported.map(item => item.key))});
-  // 表紙のあと、サマリーの前に前回の会議の宿題事項
+  // 表紙のあと、サマリーの前に前回の会議の宿題事項と、ふりかえり（2026/12/16）
   // start：前に入るページの数（統合版の報告案件版。ページ番号を資料全体の通し番号にする）
-  return mtgNumberSlides_(mtgSheetFrame_(s), [mtgCoverSlide_(s)].concat(mtgHomeworkSlides_(s), main, reports, moves), start || 0);
+  return mtgNumberSlides_(mtgSheetFrame_(s), [mtgCoverSlide_(s)].concat(mtgHomeworkSlides_(s), mtgReviewSlides_(s), main, reports, moves), start || 0);
 }
 
 /**

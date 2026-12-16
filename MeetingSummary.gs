@@ -81,6 +81,13 @@ const MTG_OPTIONS = {
     column: '宿題',
     itemHead: '指摘事項'          // 資料の表の見出し
   },
+  // ふりかえり（報告案件版の、前回の宿題事項の次のスライド。MeetingReport.gs の mtgReviewOf_。2026/12/16）。シートの形：A列にサブインダストリー（行）、
+  // A列が nameLabel（「サブインダストリー」）の行の1つ上の行が項目の見出し（B列から右へ「3Qの成果」「3Qの課題」…）、nameLabel の行は書き方の目安（読まない）、
+  // その下の行がサブインダストリーごとの中身。資料には B列から順に、項目を縦に並べる
+  review: {
+    sheet: 'ふりかえり資料',
+    nameLabel: 'サブインダストリー'
+  },
   // 報告案件版（MeetingReport.gs。createBusinessMtgReportSummaries()）：数字のページは同じで、案件のページを、報告フラグにチェックした案件の
   // 1件1枚にしたもの（そのあとに「前回から変化のある案件」の全件。Appendix なし）。ファイル名は fileName の後ろに fileSuffix（試作は、さらに「_試作」）。
   // 右の文章の枠の字の大きさは、スライドの中で同じ（maxSize から 0.5pt ずつ minSize まで。入らなければ minSize で「…」で切る）
@@ -547,6 +554,7 @@ const MTG_TITLES = {
   cover: '表紙',
   summary: 'サマリー',
   homework: '前回の宿題事項',
+  review: 'ふりかえり',
   pipeline: 'パイプラインの変化',
   progress: '前回から変化のある案件',
   focus: '期待値上位案件の状況・課題',
@@ -1109,6 +1117,7 @@ function mtgJobRun_(ss, job, started) {
       const existing = job.overwrite ? mtgExistingPdf_(fileName, summary.name, job.meeting, job.final, folder) : null;
       // 報告案件版は、前回の会議の宿題事項も読む（前の版・統合版では読まない。読む回数を増やさないように）
       if (job.variant === 'report') summary.homework = mtgHomeworkOf_(source, summary.name, job.meeting);
+      if (job.variant === 'report') summary.review = mtgReviewOf_(source, summary.name);   // ふりかえり（2026/12/16）
       const slides = job.variant === 'report' ? mtgReportSlides_(summary) : mtgSlides_(summary);
       const out = mtgExportDeck_(fileName, slides, folder, {overwrite: existing});
       deckTimer.lap('スライドを作って PDF に保存');
@@ -2636,6 +2645,7 @@ function mtgCombinedRun_(ss, job, started) {
       // 報告案件版（variant 'report'）は、各サブインダストリーの報告案件版のページ（mtgReportSlides_）。前回の会議の宿題事項も読む
       // （個別の報告案件版と同じ。読まないと、どのサブインダストリーも「前の RX Business Meeting の宿題の列が無い」になった。2026/11/20）
       if (job.variant === 'report') summary.homework = mtgHomeworkOf_(source, summary.name, job.meeting);
+      if (job.variant === 'report') summary.review = mtgReviewOf_(source, summary.name);   // ふりかえり（2026/12/16）
       const slides = job.variant === 'report' ? mtgReportSlides_(summary, job.page) : mtgSlides_(summary, job.page, {appendix: false});
       mtgDeckAdd_(job.deck, slides, job.page);
       timer.lap('スライドを足す（' + slides.length + '枚）');
