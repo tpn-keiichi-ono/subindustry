@@ -1092,6 +1092,7 @@ test('ふりかえり（2026/12/16）：「ふりかえり資料」シートの�
   assert.deepStrictEqual(table.rows.map(row => [row.cells[0].text, row.cells[1].text]), [
     ['3Qの成果', '期待値が拡大した'], ['3Qの課題', '検証の実績が不足'], ['4Qの注力ポイント', '効果検証を進める'], ['来期に向けた施策', '未入力']]);
   assert.strictEqual(table.rows[0].cells[1].size, 10.5, '短ければ読みやすい大きさ');
+  assert.ok(table.columns[0] <= 110 && table.columns[0] >= 60, '見出しの列は、いちばん長い見出しが1行に入る幅（狭く）：' + table.columns[0]);
   assert.ok(table.y + table.rows.reduce((t, row) => t + row.h, 0) <= gas.get('MTG_SLIDE').bottom + 0.01, '1枚に入る');
   // 行が無い・シートが無い
   const none = plain(g.mtgReviewOf_(ss, '新FMT3'));

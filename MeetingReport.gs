@@ -385,7 +385,9 @@ function mtgReviewSlides_(s) {
   const V = MTG_OPTIONS.review;
   const r = s.review || {items: [], gap: ''};
   const title = MTG_TITLES.review;
-  const columns = mtgColumns_([130, S.w - 130], 1);
+  // 見出しの列は、いちばん長い見出しが1行に入る幅（10.5pt の太字。広くても 130pt）
+  const headW = Math.min(130, Math.max(60, Math.ceil(Math.max.apply(null, (r.items || []).map(it => mtgTextWidth_(it.head, S.leadSize)).concat([0])) * 1.1 + S.cellPadX)));
+  const columns = mtgColumns_([headW, S.w - headW], 1);
   if (r.gap) {
     return [{title, lead: 'ふりかえりは' + MTG_OPTIONS.gapText + '（' + r.gap + '）。',
       elements: mtgEmptyTable_(columns, mtgHeadRow_(columns, ['項目', '内容']), 'gap', r.gap)}];
