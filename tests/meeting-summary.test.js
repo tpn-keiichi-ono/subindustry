@@ -3102,8 +3102,11 @@ test('比べる時点を選ぶ：時点コピー（前々回の会議など）�
   const auto = changed('');
   assert.deepStrictEqual(plain(auto.changes.map(label)), ['B社／EC立ち上げ']);
   assert.ok(!auto.previous.chosen);
-  // 前回と同じコピーを選んでも前回のまま（「前回比」）
-  assert.ok(!changed(copyOf(d23).key).previous.chosen);
+  // 前回と同じコピーを選んだときは、比べるもの（コピー）は前回のままで、書き方は選んだ時点（「10/23比」。ほかのシートとそろえる。2026/12/17。前は「前回比」）
+  const same = changed(copyOf(d23).key);
+  assert.ok(same.previous.chosen && same.copy, '選んだ時点として書く');
+  assert.deepStrictEqual(plain(same.changes.map(label)), ['B社／EC立ち上げ'], '比べるものは前回と同じ');
+  assert.strictEqual(g.mtgVersus_(same).trim(), g.mtgShortDate_(same.previous.date) + '比');
   // 10/9 のコピーと比べる：E社の前進も出る。見出し・期間は「10/9」
   const s = changed(copyOf(d9).key);
   assert.deepStrictEqual(plain(s.changes.map(label).sort()), ['B社／EC立ち上げ', 'E社／販促DX']);

@@ -876,7 +876,12 @@ function mtgPreviousWith_(props, name, meeting, scheduled, point) {
   const p = mtgPreviousOf_(props, name, meeting, scheduled);
   if (!point) return p;
   const auto = p.previous;
-  if (auto && (point.copy ? auto.copy && auto.copy.id === point.copy.id : !auto.copy && auto.cutoff === point.cutoff)) return p;
+  // 前回と同じ時点を選んだときも、選んだ時点として書く（「12/4比」。ほかのシートと同じ書き方にする。前は「前回比」のままで、統合版の全サブインダストリーの状況で
+  // そのシートだけ（）に「前回比」と出た。2026/12/17）。比べるもの（時点コピー・時刻）は前回のまま
+  if (auto && (point.copy ? auto.copy && auto.copy.id === point.copy.id : !auto.copy && auto.cutoff === point.cutoff)) {
+    return Object.assign({}, p, {previous: Object.assign({}, auto, {chosen: true, date: point.date || auto.date},
+      point.baseline ? {baseline: true} : {}, point.copyKind ? {copyKind: point.copyKind} : {}, point.meeting ? {meeting: point.meeting} : {})});
+  }
   const previous = {date: point.date, cutoff: point.cutoff, chosen: true};
   if (point.baseline) previous.baseline = true;
   if (point.copyKind) previous.copyKind = point.copyKind;
