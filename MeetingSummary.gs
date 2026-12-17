@@ -5600,7 +5600,8 @@ function mtgCombinedLite_(s) {
     scenarioColumn: !!s.scenarioColumn, scenarioOptions: s.scenarioOptions || [], scenarioUsed: s.changes ? mtgCompactScenarioUsed_(s) : null,
     scenarioSure: s.scenarioSure || null,   // シナリオごとの A＋B の想定売上（RXシナリオの状況。mtgScenarioSure_）
     // 想定粗利の合計（失注除く。粗利（百万）の列が無ければ hasGross が false。全サブインダストリーの状況。2026/12/17）
-    gross: s.composition ? {hasGross: !!s.composition.hasGross, total: s.composition.grossTotal || 0} : null,
+    gross: s.composition ? {hasGross: !!s.composition.hasGross, total: s.composition.grossTotal || 0,
+      start: s.grossBridge ? s.grossBridge.start : null, known: !!(s.grossBridge && s.grossBridge.known)} : null,
     changedNow: s.changes ? mtgCompactChangedNow_(s) : null,   // 変化のある案件のうち今ある案件（統合版（報告用）の状況のページ）
     previous: prev ? {date: prev.date, cutoff: prev.cutoff, baseline: !!prev.baseline, chosen: !!prev.chosen} : null}));
 }
@@ -5637,8 +5638,9 @@ function mtgContentsSlide_(sections) {
 }
 
 /**
- * 統合版の3枚目「全サブインダストリーの状況」：サブインダストリーごとの案件数・想定売上合計・期待値合計（どれも失注除く）・前回比（期待値）・変化のある案件と、
- * その資料の表紙のページ（この資料の中のページ。各資料のサマリーと同じ数え方。作れない値は灰色の「データなし」）。いちばん下に合計（作れたシートの分だけ）。
+ * 統合版の3枚目「全サブインダストリーの状況」：サブインダストリーごとの案件数・想定売上合計・想定粗利合計・期待値合計（どれも失注除く）と、
+ * 値の右の（）に前回比（増えたら青・減ったら赤。2026/12/17 から。前は期待値の増減の列）、変化のある案件と、その資料の表紙のページ
+ * （この資料の中のページ。各資料のサマリーと同じ数え方。作れない値は灰色の「データなし」）。いちばん下に合計（作れたシートの分だけ）。
  * 停滞・確認事項の列は出さない（2026/12/03。想定売上合計を足した）。sections = [{summary, start: 始まりのページ}]
  */
 function mtgOverviewSlide_(sections) {
@@ -5646,66 +5648,78 @@ function mtgOverviewSlide_(sections) {
   const c = o.colors;
   const S = MTG_SLIDE;
   const G = o.gapText;
-  // 想定粗利合計の列を想定売上合計の右に足した（2026/12/17）
-  const columns = mtgColumns_([132, 66, 90, 90, 90, 90, 72, 46], 0);
-  // 増減の列の見出しは、いちばん多い比べ方（前回比・10/17比（基準）・直近14日間の増減）。ほかの比べ方のシートは、セルの1行目に何との比かを書く
-  const versus = s => mtgVersus_(s).trim().replace(/で$/, '');   // 前回比・10/17比（基準）・直近14日間
+  // 想定粗利合計の列を想定売上合計の右に足した（2026/12/17）。前回比は列にせず、値の右の（）に書く（2026/12/17）
+  const columns = mtgColumns_([132, 82, 106, 106, 106, 90, 54], 0);
+  // 前回比の書き方は、いちばん多い比べ方（前回比・10/17比（基準）・直近14日間）。ほかの比べ方のシートは、（）の中に何との比かを書く
+  const versus = s => mtgVersus_(s).trim().replace(/で$/, '');
   const counts = {};
   sections.forEach(x => { counts[versus(x.summary)] = (counts[versus(x.summary)] || 0) + 1; });
   const common = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '前回比';
-  const vs = s => (versus(s) === common ? '' : versus(s) + '\n');
-  // 案件数・想定売上合計・期待値合計は失注を除く（各資料のサマリーと同じ。シートで失注の行を除いて数えたのと同じ）。増減は期待値の増減
-  const labels = ['サブインダストリー', '案件数\n（失注除く）', '想定売上合計\n（失注除く）', '想定粗利合計\n（失注除く）', '期待値合計\n（失注除く）',
-    (/比$/.test(common) ? common : common + 'の増減') + '\n（期待値）', '変化のある案件', 'ページ'];
-  const total = {active: 0, amount: 0, gross: 0, weighted: 0, delta: 0, changed: 0, lack: {}};
+  const head = /比$/.test(common) ? common : '増減';
+  const vs = s => (versus(s) === common ? '' : versus(s) + ' ');
+  // 案件数・想定売上合計・想定粗利合計・期待値合計は失注を除く（各資料のサマリーと同じ。シートで失注の行を除いて数えたのと同じ）
+  const labels = ['サブインダストリー', '案件数\n（' + head + '）', '想定売上合計\n（' + head + '）', '想定粗利合計\n（' + head + '）',
+    '期待値合計\n（' + head + '）', '変化のある案件', 'ページ'];
+  const keys = ['count', 'amount', 'gross', 'weighted'];
+  const total = {now: {count: 0, amount: 0, gross: 0, weighted: 0}, delta: {count: 0, amount: 0, gross: 0, weighted: 0}, changed: 0, lack: {}, noDelta: {}};
   const lines = sections.map(({summary: s, start}) => {
     const k = s.kpi;
     const lack = s.gaps || {};
     const b = s.bridge;
-    total.active += b.endCount;
-    if (lack.amount) total.lack.amount = true;
-    else total.amount += b.amountEnd || 0;
-    // 想定粗利：粗利（百万）の列が無いシートは「データなし」
-    // （summary は会議サマリの中身（composition）か、その一部（mtgCombinedLite_ の gross））
-    const g = s.gross || (s.composition ? {hasGross: s.composition.hasGross, total: s.composition.grossTotal} : null);
-    const gross = g && g.hasGross ? g.total || 0 : null;
-    if (gross == null) total.lack.gross = true;
-    else total.gross += gross;
-    if (lack.weighted) total.lack.weighted = true;
-    else total.weighted += b.end;
-    if (lack.weighted || lack.changes) total.lack.delta = true;
-    else total.delta += b.end - b.start;
+    // 想定粗利（summary は会議サマリの中身（composition・grossBridge）か、その一部（mtgCombinedLite_ の gross））。粗利（百万）の列が無いシートは「データなし」
+    const gl = s.gross || (s.composition ? {hasGross: s.composition.hasGross, total: s.composition.grossTotal,
+      start: s.grossBridge ? s.grossBridge.start : null, known: !!(s.grossBridge && s.grossBridge.known)} : null);
+    const now = {count: b.endCount, amount: lack.amount ? null : b.amountEnd || 0, gross: gl && gl.hasGross ? gl.total || 0 : null, weighted: lack.weighted ? null : b.end};
+    // 前回比（変更の記録が無ければ出さない。想定粗利は前回の時点に粗利の列があったときだけ）
+    const delta = lack.changes ? {} : {count: b.endCount - b.startCount, amount: now.amount == null ? null : now.amount - (b.amountStart || 0),
+      gross: now.gross == null || !gl.known || gl.start == null ? null : now.gross - gl.start, weighted: now.weighted == null ? null : b.end - b.start};
+    keys.forEach(key => {
+      if (now[key] == null) total.lack[key] = true;
+      else total.now[key] += now[key];
+      if (now[key] != null && delta[key] == null) total.noDelta[key] = true;
+      else if (delta[key] != null) total.delta[key] += delta[key];
+    });
     if (lack.changes) total.lack.changed = true;
     else total.changed += k.changed;
-    return {name: s.name, page: String(start), values: [
-      b.endCount + '件',
-      lack.amount ? null : mtgAmount_(b.amountEnd || 0),
-      gross == null ? null : mtgAmount_(gross),
-      lack.weighted ? null : mtgAmount_(b.end),
-      lack.weighted || lack.changes ? null : vs(s) + mtgSigned_(b.end - b.start),
-      lack.changes ? null : k.changed + '件'
-    ]};
+    return {name: s.name, page: String(start), now, delta, prefix: vs(s), changed: lack.changes ? null : k.changed + '件'};
   });
-  // 合計：作れたシートの分だけ（作れないシートがあれば ※。どのシートも作れなければ「データなし」）
-  const of = (i, text, key) => (lines.every(line => line.values[i] == null) ? null : text + (total.lack[key] ? '※' : ''));
-  const sum = {name: '合計', page: '', total: true, values: [total.active + '件', of(1, mtgAmount_(total.amount), 'amount'),
-    of(2, mtgAmount_(total.gross), 'gross'), of(3, mtgAmount_(total.weighted), 'weighted'), of(4, mtgSigned_(total.delta), 'delta'), of(5, total.changed + '件', 'changed')]};
-  // リード文は1行（表を大きく。11サブインダストリーと合計が1ページに入るように）。合計に ※ があるときは、出典の行の後ろに意味を書く
-  // 列が無いシートを除いた合計には ※（意味は下の補足。リード文を2行にしない）
-  // 想定粗利合計を足しても1行に入るよう、金額は単位をまとめて書く（2026/12/17）
-  const hasGross = lines.some(line => line.values[2] != null);
-  const lead = sections.length + 'サブインダストリーの案件 ' + total.active + '件、想定売上 ' + mtgAmount_(total.amount) + (total.lack.amount ? '※' : '') +
-    (hasGross ? '・想定粗利 ' + mtgAmount_(total.gross) + (total.lack.gross ? '※' : '') : '') +
-    '・期待値 ' + mtgAmount_(total.weighted) + (total.lack.weighted ? '※' : '') + '（百万円。いずれも失注除く）。';
-  const marked = sum.values.some(v => /※$/.test(v || ''));
+  const sum = {name: '合計', page: '', total: true, prefix: '', changed: lines.every(line => line.changed == null) ? null : total.changed + '件' + (total.lack.changed ? '※' : ''),
+    now: {}, delta: {}, mark: {}};
+  keys.forEach(key => {
+    const any = lines.some(line => line.now[key] != null);
+    sum.now[key] = any ? total.now[key] : null;
+    sum.mark[key] = any && !!total.lack[key];
+    // 合計の前回比は、どのシートも前回比を出せたときだけ
+    sum.delta[key] = any && !total.noDelta[key] && lines.some(line => line.delta[key] != null) ? total.delta[key] : null;
+  });
+  const text = (key, v) => (key === 'count' ? v + '件' : mtgAmount_(v));
+  const signed = (key, d) => mtgSigned_(d) + (key === 'count' ? '件' : '');
+  // リード文は1行（表を大きく。11サブインダストリーと合計が1ページに入るように）。列が無いシートを除いた合計には ※（意味は出典の行の後ろ）
+  const hasGross = sum.now.gross != null;
+  const m = key => (sum.mark[key] ? '※' : '');
+  const lead = sections.length + 'サブインダストリーの案件 ' + sum.now.count + '件、想定売上 ' + mtgAmount_(total.now.amount) + m('amount') +
+    (hasGross ? '・想定粗利 ' + mtgAmount_(total.now.gross) + m('gross') : '') +
+    '・期待値 ' + mtgAmount_(total.now.weighted) + m('weighted') + '（百万円。いずれも失注除く）。';
+  const marked = keys.some(key => sum.mark[key]) || /※$/.test(sum.changed || '');
   const top = Math.max(S.summaryTop, Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h)) + 4);
   // 表の文字は、ページに入る大きさ（9pt から 0.5pt ずつ 7pt まで）
   const build = size => {
-    const cell = (text, extra) => Object.assign({text, size, lines: 2, align: 'CENTER', fill: c.white, color: c.body}, extra || {});
+    const cell = (value, extra) => Object.assign({text: value, size, lines: 2, align: 'CENTER', fill: c.white, color: c.body}, extra || {});
+    // 値（前回比）のセル：前回比は値の右に（）で、増えたら青・減ったら赤・同じなら薄い字（各資料のサマリーの表と同じ）
+    const valueCell = (line, key, bold) => {
+      const v = line.now[key];
+      if (v == null) return mtgGapCell_(cell(''));
+      const main = text(key, v) + (line.mark && line.mark[key] ? '※' : '');
+      const d = line.delta[key];
+      const add = d == null ? '' : '（' + line.prefix + signed(key, d) + '）';
+      const r = d == null ? 0 : Math.round(d * 10) / 10;
+      const spans = add ? [{start: main.length, end: main.length + add.length, bold: false, color: r > 0 ? c.plus : r < 0 ? c.minus : c.faint}] : undefined;
+      return cell(main + add, {align: 'END', bold: !!bold, spans});
+    };
     const rows = lines.concat([sum]).map(line => mtgRow_(columns, [
-      {text: line.name, size, bold: true, color: c.ink, fill: c.greenSoft}
-    ].concat(line.values.map((v, i) => (v == null ? mtgGapCell_(cell('')) : cell(v, i >= 1 && i <= 4 ? {align: 'END'} : {}))))
-      .concat([cell(line.page, {bold: true, color: c.greenDark})])
+      {text: line.name, size, bold: true, color: c.ink, fill: line.total ? c.greenSoft : c.greenSoft}
+    ].concat(keys.map(key => valueCell(line, key, line.total)),
+      [line.changed == null ? mtgGapCell_(cell('')) : cell(line.changed), cell(line.page, {bold: true, color: c.greenDark})])
       .map(x => (line.total && x.fill !== c.gap ? Object.assign({}, x, {bold: true, fill: c.greenSoft}) : x)), 0));
     return [mtgHeadRow_(columns, labels, size)].concat(rows);
   };
