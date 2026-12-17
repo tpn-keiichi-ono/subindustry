@@ -102,8 +102,8 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   const numbers = normal.slice(0, normal.findIndex(sl => sl.title === gas.get('MTG_TITLES').progress)).map(sl => sl.title);
   assert.ok(numbers.indexOf(gas.get('MTG_TITLES').plan) > 0);
   // 表紙のあと・サマリーの前に「前回の宿題事項」（宿題事項のシートが無いので「データなし」の1枚）
-  assert.deepStrictEqual(titles.slice(0, numbers.length + 2), [numbers[0], '前回の宿題事項', 'ふりかえり'].concat(numbers.slice(1)), '表紙・宿題・ふりかえり（2026/12/16）・数字のページ');
-  assert.deepStrictEqual(titles.slice(numbers.length + 2), ['RXシナリオ進捗における報告案件①：A社／店舗DX基盤の刷新', 'RXシナリオ進捗における報告案件②：C社／販促最適化',
+  assert.deepStrictEqual(titles.slice(0, numbers.length + 1), [numbers[0], '前回の宿題事項'].concat(numbers.slice(1)), '表紙・宿題・数字のページ');
+  assert.deepStrictEqual(titles.slice(numbers.length + 1), ['RXシナリオ進捗における報告案件①：A社／店舗DX基盤の刷新', 'RXシナリオ進捗における報告案件②：C社／販促最適化', 'ふりかえり',
     '前回から変化のある案件'], '報告案件のあとに、前回から変化のある案件');
   assert.ok(!slides.some(sl => sl.divider || /Appendix|期待値上位案件/.test(sl.title)), 'Appendix・期待値上位案件のページは入れない');
   // サマリーは「現在の状態（進行中案件）」の表を出さない（前の版のサマリーには出す）
@@ -161,7 +161,7 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.strictEqual(oldTable.rows[0].cells[2].text, '想定売上', '前の版は想定売上のまま');
   assert.ok(texts(summaryOf(normal)).some(t => /入力内容の確認事項/.test(t)), '前の版は確認事項のまま');
 
-  const a = slides[numbers.length + 2];
+  const a = slides[numbers.length + 1];
   assert.ok(!byRole(a, 'title').length, '見出し（タイトル）は付けない');
   const head = byRole(a, 'report-title')[0];
   assert.strictEqual(head.text, 'RXシナリオ進捗における報告案件①', '見出しは番号だけ（案件名・得意先名は左上の案件・得意先情報の枠）');
@@ -203,10 +203,10 @@ test('報告案件版のスライド：表紙と数字のページは会議サ�
   assert.match(foot.text, /^出典：「新FMT」シート 3行目（\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} 時点）$/,
     'どのシートの何行目を、いつ読んだか：' + foot.text);
   assert.strictEqual(foot.size, 8);
-  assert.match(byRole(slides[numbers.length + 3], 'footer')[0].text, /「新FMT」シート 5行目/, 'C社は5行目');
+  assert.match(byRole(slides[numbers.length + 2], 'footer')[0].text, /「新FMT」シート 5行目/, 'C社は5行目');
   assert.ok(byRole(a, 'page').length === 1, 'ページ番号は付ける');
 
-  const cSlide = slides[numbers.length + 3];
+  const cSlide = slides[numbers.length + 2];
   assert.ok(texts(cSlide).join('\n').indexOf('前回：C-提案中(50%)') >= 0, '変化が無ければ前回も今と同じ');
   assert.strictEqual(byRole(cSlide, 'footer-right')[0].text, '商談記録：未入力');
   // 期待値の増減は、数字の右の色付きの字（バッジにしない）
@@ -304,7 +304,8 @@ test('報告案件版のスライド：報告案件のあとの「前回から�
   assert.deepStrictEqual(rowsOf(movesOf(g.mtgSlides_(s))).map(r => r.cells[0].text.replace(/\n/g, '／')), ['A社／店舗DX基盤の刷新']);
   const slides = plain(g.mtgReportSlides_(s));
   assert.strictEqual(slides[slides.length - 1].title, '前回から変化のある案件', '資料の最後（報告案件のあと）');
-  assert.match(slides[slides.length - 2].title, /報告案件②：/);
+  assert.strictEqual(slides[slides.length - 2].title, 'ふりかえり', 'その前にふりかえり（2026/12/17）');
+  assert.match(slides[slides.length - 3].title, /報告案件②：/);
 
   // 変化のあった案件が多いとき（10件・その他の項目のみの更新 2件）：前の版は7件までで残りは Appendix ①、報告案件版は10件とも
   const many = Array.from({length: 10}, (_, i) => Object.assign({}, s.changes[0], {key: 'k' + i, project: '案件' + i}));
@@ -784,7 +785,7 @@ test('前回の宿題事項：宿題のシート（列＝会議日の「会議�
   assert.deepStrictEqual(tables[0].rows.map(r => r.cells.map(cell => cell.text.replace(/\n/g, ''))),
     [['No.', '指摘事項'], ['1', 'A社の決裁者を確認する'], ['2', 'B社の見積もりを再提出する']], 'この資料のサブインダストリーの宿題だけ');
   assert.strictEqual(tables[0].rows[1].cells[1].size, 10.5, '件数が少なければ読みやすい大きさ');
-  assert.strictEqual(slides[3].title, gas.get('MTG_TITLES').summary, '宿題・ふりかえりのあとにサマリー');
+  assert.strictEqual(slides[2].title, gas.get('MTG_TITLES').summary, '宿題のあとにサマリー');
   // 前回の宿題が空なら「該当なし」。シートにこのサブインダストリーの行が無いときも
   gas.ss.getSheetByName('宿題事項').getRange('E4').setValue('');
   assert.match(texts(plain(g.mtgReportSlides_(summarize(g, '新FMT')))[1]).join('\n'), /前回会議（10\/16）の宿題は登録されていない/);
@@ -1072,7 +1073,7 @@ test('報告案件版のサマリーの上の段（2026/12/15）：想定粗利�
   assert.match(slide.note, /粗利率＝想定粗利÷想定売上（粗利入力済み案件。今回 25\.0%）/, '今回の粗利率は出典の行に');
 });
 
-test('ふりかえり（2026/12/16）：「ふりかえり資料」シートの、この資料のサブインダストリーの行を、B列から順に項目を縦に並べた1枚にする（前回の宿題事項の次）。2行目の目安は読まない', () => {
+test('ふりかえり（2026/12/16）：「ふりかえり資料」シートの、この資料のサブインダストリーの行を、B列から順に項目を縦に並べた1枚にする（報告案件と前回から変化のある案件の間）。2行目の目安は読まない', () => {
   const {gas, g} = setup({edits: false});
   gas.addSheet('ふりかえり資料', [
     ['会議名', '3Qの成果', '3Qの課題', '4Qの注力ポイント', '来期に向けた施策'],
@@ -1087,7 +1088,8 @@ test('ふりかえり（2026/12/16）：「ふりかえり資料」シートの�
   const s = Object.assign(summarize(g, '新FMT'), {review: r});
   const slides = plain(g.mtgReportSlides_(s));
   const at = slides.findIndex(sl => sl.title === 'ふりかえり');
-  assert.strictEqual(slides[at - 1].title, '前回の宿題事項', '前回の宿題事項の次');
+  assert.match(slides[at - 1].title, /^RXシナリオ進捗における報告案件/, '報告案件のあと（2026/12/17）');
+  assert.strictEqual(slides[at + 1].title, gas.get('MTG_TITLES').progress, '前回から変化のある案件の前');
   const table = slides[at].elements.find(el => el.type === 'table');
   assert.deepStrictEqual(table.rows.map(row => [row.cells[0].text, row.cells[1].text]), [
     ['3Qの成果', '期待値が拡大した'], ['3Qの課題', '検証の実績が不足'], ['4Qの注力ポイント', '効果検証を進める'], ['来期に向けた施策', '未入力']]);

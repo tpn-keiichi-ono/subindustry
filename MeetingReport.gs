@@ -375,7 +375,7 @@ function mtgReviewOf_(ss, name) {
 }
 
 /**
- * ふりかえりのスライド（報告案件版。前回の宿題事項の次）：シートの項目（B列から順）を縦に並べた表（左に項目の見出し、右に中身）。
+ * ふりかえりのスライド（報告案件版。報告案件のあと・前回から変化のある案件の前）：シートの項目（B列から順）を縦に並べた表（左に項目の見出し、右に中身）。
  * 字は読みやすい大きさ（10.5pt）から、1枚に入るまで 8pt まで小さくする（省略しない）。空の項目は「未入力」。
  * シートが無ければ「データなし」、このサブインダストリーの行が無ければ、項目だけ並べて「未入力」
  */
@@ -440,9 +440,9 @@ function mtgReportSlides_(s, start) {
   // 報告案件のあとに、前回から変化のある案件（Appendix ① が無いので全件を載せ、「全件は Appendix ① を参照」と書かない）。
   // 報告フラグのある案件は、それぞれのページがあるので表に載せない（2026/11/11）
   const moves = mtgMovesSlide_(s, false, {all: true, exclude: new Set(reported.map(item => item.key))});
-  // 表紙のあと、サマリーの前に前回の会議の宿題事項と、ふりかえり（2026/12/16）
+  // 表紙のあと、サマリーの前に前回の会議の宿題事項。ふりかえり（2026/12/16）は、報告案件と前回から変化のある案件の間（2026/12/17）
   // start：前に入るページの数（統合版の報告案件版。ページ番号を資料全体の通し番号にする）
-  return mtgNumberSlides_(mtgSheetFrame_(s), [mtgCoverSlide_(s)].concat(mtgHomeworkSlides_(s), mtgReviewSlides_(s), main, reports, moves), start || 0);
+  return mtgNumberSlides_(mtgSheetFrame_(s), [mtgCoverSlide_(s)].concat(mtgHomeworkSlides_(s), main, reports, mtgReviewSlides_(s), moves), start || 0);
 }
 
 /**
