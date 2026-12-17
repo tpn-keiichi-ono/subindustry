@@ -362,10 +362,13 @@ function mtgReviewOf_(ss, name) {
   const heads = [];
   for (let c = 1; c < cols; c++) if (cell(nameRow - 1, c)) heads.push({col: c, head: cell(nameRow - 1, c)});
   if (!heads.length) return Object.assign(out, {gap: '「' + V.sheet + '」シートに項目の見出しが無い'});
-  // サブインダストリーの行（前の名前は今の名前に）
+  // サブインダストリーの行（前の名前は今の名前に）。A列に補足を足しても読む（「百貨店\n（先行5社：…）」「百貨店（先行5社…）」など。
+  // 1行目の、括弧の前までを名前とみなす。2026/12/17）
   const resolve = diffSheetNameResolver_();
+  const isOwn = text => [text, text.split(/\r?\n/)[0], text.split(/\r?\n/)[0].replace(/\s*[（(].*$/, '')]
+    .map(t => t.trim()).filter(Boolean).some(t => resolve(t) === name);
   for (let r = nameRow + 1; r < rows; r++) {
-    if (!cell(r, 0) || resolve(cell(r, 0)) !== name) continue;
+    if (!cell(r, 0) || !isOwn(cell(r, 0))) continue;
     out.found = true;
     out.items = heads.map(h => ({head: h.head, text: String(shown[r][h.col] == null ? '' : shown[r][h.col]).trim()}));
     break;

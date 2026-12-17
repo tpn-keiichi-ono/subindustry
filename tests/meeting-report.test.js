@@ -1106,6 +1106,18 @@ test('ふりかえり（2026/12/16）：「ふりかえり資料」シートの�
   assert.match(plain(g2.mtgReviewSlides_(Object.assign({}, s, {review: gap})))[0].lead, /^ふりかえりはデータなし/);
 });
 
+test('ふりかえり（2026/12/17）：A列の名前に補足を足しても読む（改行・括弧のあとは名前に含めない）。ほかのサブインダストリーの名前の頭が同じでも取り違えない', () => {
+  const {gas, g} = setup({edits: false});
+  gas.addSheet('ふりかえり資料', [['会議名', '3Qの成果'], ['サブインダストリー', '150文字程度'],
+    ['新FMT2', '2の成果'], ['新FMT\n（先行5社：A・B／後発2社：C）', '新FMTの成果']], {rows: 5, columns: 2});
+  const ss = g.SpreadsheetApp.getActiveSpreadsheet();
+  assert.deepStrictEqual(plain(g.mtgReviewOf_(ss, '新FMT')).items, [{head: '3Qの成果', text: '新FMTの成果'}]);
+  assert.deepStrictEqual(plain(g.mtgReviewOf_(ss, '新FMT2')).items, [{head: '3Qの成果', text: '2の成果'}]);
+  const {gas: gas2, g: g2} = setup({edits: false});
+  gas2.addSheet('ふりかえり資料', [['会議名', '3Qの成果'], ['サブインダストリー', ''], ['新FMT（先行5社）', '括弧つき']], {rows: 4, columns: 2});
+  assert.strictEqual(plain(g2.mtgReviewOf_(g2.SpreadsheetApp.getActiveSpreadsheet(), '新FMT')).items[0].text, '括弧つき');
+});
+
 test('ふりかえり：長い文は字を小さくして1枚に入れる（省略しない）', () => {
   const {gas, g} = setup({edits: false});
   const long = 'サンプルの文章です。'.repeat(30);
