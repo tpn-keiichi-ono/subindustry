@@ -5600,8 +5600,7 @@ function mtgCombinedLite_(s) {
     scenarioColumn: !!s.scenarioColumn, scenarioOptions: s.scenarioOptions || [], scenarioUsed: s.changes ? mtgCompactScenarioUsed_(s) : null,
     scenarioSure: s.scenarioSure || null,   // シナリオごとの A＋B の想定売上（RXシナリオの状況。mtgScenarioSure_）
     // 想定粗利の合計（失注除く。粗利（百万）の列が無ければ hasGross が false。全サブインダストリーの状況。2026/12/17）
-    gross: s.composition ? {hasGross: !!s.composition.hasGross, total: s.composition.grossTotal || 0,
-      start: s.grossBridge ? s.grossBridge.start : null, known: !!(s.grossBridge && s.grossBridge.known)} : null,
+    gross: mtgGrossInfo_(s),
     changedNow: s.changes ? mtgCompactChangedNow_(s) : null,   // 変化のある案件のうち今ある案件（統合版（報告用）の状況のページ）
     previous: prev ? {date: prev.date, cutoff: prev.cutoff, baseline: !!prev.baseline, chosen: !!prev.chosen} : null}));
 }
@@ -5648,31 +5647,43 @@ function mtgOverviewSlide_(sections) {
   const c = o.colors;
   const S = MTG_SLIDE;
   const G = o.gapText;
-  // 想定粗利合計の列を想定売上合計の右に足した（2026/12/17）。前回比は列にせず、値の右の（）に書く（2026/12/17）
-  const columns = mtgColumns_([132, 82, 106, 106, 106, 90, 54], 0);
+  // 想定粗利合計の列を想定売上合計の右に、今年度の売上・粗利の列を期待値合計の右に足した（2026/12/17）。前回比は列にせず、値の右の（）に書く
+  const columns = mtgColumns_([108, 68, 86, 80, 86, 78, 72, 56, 42], 0);
   // 前回比の書き方は、いちばん多い比べ方（前回比・10/17比（基準）・直近14日間）。ほかの比べ方のシートは、（）の中に何との比かを書く
   const versus = s => mtgVersus_(s).trim().replace(/で$/, '');
   const counts = {};
   sections.forEach(x => { counts[versus(x.summary)] = (counts[versus(x.summary)] || 0) + 1; });
   const common = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '前回比';
   const head = /比$/.test(common) ? common : '増減';
+  // 今年度（FY26 など。どれかのシートの今年度の売上の年度。無ければ今の年度）
+  const fyYear = (sections.map(x => (x.summary.gross || mtgGrossInfo_(x.summary) || {}).salesYear).filter(Boolean)[0]) ||
+    mtgFiscalYearKey_(sections.length && sections[0].summary.now ? new Date(sections[0].summary.now) : new Date());
+  const fy = 'FY' + fyYear;
   const vs = s => (versus(s) === common ? '' : versus(s) + ' ');
   // 案件数・想定売上合計・想定粗利合計・期待値合計は失注を除く（各資料のサマリーと同じ。シートで失注の行を除いて数えたのと同じ）
   const labels = ['サブインダストリー', '案件数\n（' + head + '）', '想定売上合計\n（' + head + '）', '想定粗利合計\n（' + head + '）',
-    '期待値合計\n（' + head + '）', '変化のある案件', 'ページ'];
-  const keys = ['count', 'amount', 'gross', 'weighted'];
-  const total = {now: {count: 0, amount: 0, gross: 0, weighted: 0}, delta: {count: 0, amount: 0, gross: 0, weighted: 0}, changed: 0, lack: {}, noDelta: {}};
+    '期待値合計\n（' + head + '）', fy + '売上\n（' + head + '）', fy + '粗利\n（' + head + '）', '変化の\nある案件', 'ページ'];
+  const keys = ['count', 'amount', 'gross', 'weighted', 'sales', 'fyGross'];
+  const total = {now: {}, delta: {}, changed: 0, lack: {}, noDelta: {}};
+  keys.forEach(key => { total.now[key] = 0; total.delta[key] = 0; });
   const lines = sections.map(({summary: s, start}) => {
     const k = s.kpi;
     const lack = s.gaps || {};
     const b = s.bridge;
     // 想定粗利（summary は会議サマリの中身（composition・grossBridge）か、その一部（mtgCombinedLite_ の gross））。粗利（百万）の列が無いシートは「データなし」
-    const gl = s.gross || (s.composition ? {hasGross: s.composition.hasGross, total: s.composition.grossTotal,
-      start: s.grossBridge ? s.grossBridge.start : null, known: !!(s.grossBridge && s.grossBridge.known)} : null);
-    const now = {count: b.endCount, amount: lack.amount ? null : b.amountEnd || 0, gross: gl && gl.hasGross ? gl.total || 0 : null, weighted: lack.weighted ? null : b.end};
+    const gl = s.gross || mtgGrossInfo_(s) || {};
+    // 今年度の売上（FY前半期＋後半期の列。列が無いシートは「データなし」）と、今年度の粗利（今年度の売上 × 粗利率。粗利率は粗利の入った案件の
+    // 想定粗利 ÷ 想定売上。各資料のサマリーの「FY26粗利(売上×粗利率)」と同じ。2026/12/17）
+    const sb = s.salesBridge;
+    const sales = gl.salesYear && sb ? sb.end : null;
+    const rate = gl.hasGross && gl.base && gl.base.amount > 0 ? gl.base.gross / gl.base.amount : null;
+    const prevRate = gl.hasGross && gl.known && gl.baseStart && gl.baseStart.amount > 0 ? gl.baseStart.gross / gl.baseStart.amount : null;
+    const now = {count: b.endCount, amount: lack.amount ? null : b.amountEnd || 0, gross: gl.hasGross ? gl.total || 0 : null, weighted: lack.weighted ? null : b.end,
+      sales, fyGross: sales != null && rate != null ? sales * rate : null};
     // 前回比（変更の記録が無ければ出さない。想定粗利は前回の時点に粗利の列があったときだけ）
     const delta = lack.changes ? {} : {count: b.endCount - b.startCount, amount: now.amount == null ? null : now.amount - (b.amountStart || 0),
-      gross: now.gross == null || !gl.known || gl.start == null ? null : now.gross - gl.start, weighted: now.weighted == null ? null : b.end - b.start};
+      gross: now.gross == null || !gl.known || gl.start == null ? null : now.gross - gl.start, weighted: now.weighted == null ? null : b.end - b.start,
+      sales: now.sales == null ? null : sb.end - sb.start, fyGross: now.fyGross == null || prevRate == null ? null : now.fyGross - sb.start * prevRate};
     keys.forEach(key => {
       if (now[key] == null) total.lack[key] = true;
       else total.now[key] += now[key];
@@ -5692,14 +5703,16 @@ function mtgOverviewSlide_(sections) {
     // 合計の前回比は、どのシートも前回比を出せたときだけ
     sum.delta[key] = any && !total.noDelta[key] && lines.some(line => line.delta[key] != null) ? total.delta[key] : null;
   });
-  const text = (key, v) => (key === 'count' ? v + '件' : mtgAmount_(v));
-  const signed = (key, d) => mtgSigned_(d) + (key === 'count' ? '件' : '');
+  // 金額は小数点以下を切り上げた整数（列が多く、1行に入るように。前回比は切り上げた今と前回の差。各資料のサマリーの上の段と同じ。2026/12/17）
+  const ceil = v => Math.ceil(v - 1e-9);
+  const text = (key, v) => (key === 'count' ? v + '件' : mtgAmount_(ceil(v)));
+  const deltaOf = (key, v, d) => (key === 'count' ? d : ceil(v) - ceil(v - d));
   // リード文は1行（表を大きく。11サブインダストリーと合計が1ページに入るように）。列が無いシートを除いた合計には ※（意味は出典の行の後ろ）
   const hasGross = sum.now.gross != null;
   const m = key => (sum.mark[key] ? '※' : '');
-  const lead = sections.length + 'サブインダストリーの案件 ' + sum.now.count + '件、想定売上 ' + mtgAmount_(total.now.amount) + m('amount') +
-    (hasGross ? '・想定粗利 ' + mtgAmount_(total.now.gross) + m('gross') : '') +
-    '・期待値 ' + mtgAmount_(total.now.weighted) + m('weighted') + '（百万円。いずれも失注除く）。';
+  const lead = sections.length + 'サブインダストリーの案件 ' + sum.now.count + '件、想定売上 ' + text('amount', total.now.amount) + m('amount') +
+    (hasGross ? '・想定粗利 ' + text('gross', total.now.gross) + m('gross') : '') +
+    '・期待値 ' + text('weighted', total.now.weighted) + m('weighted') + '（百万円。いずれも失注除く）。';
   const marked = keys.some(key => sum.mark[key]) || /※$/.test(sum.changed || '');
   const top = Math.max(S.summaryTop, Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h)) + 4);
   // 表の文字は、ページに入る大きさ（9pt から 0.5pt ずつ 7pt まで）
@@ -5710,8 +5723,8 @@ function mtgOverviewSlide_(sections) {
       const v = line.now[key];
       if (v == null) return mtgGapCell_(cell(''));
       const main = text(key, v) + (line.mark && line.mark[key] ? '※' : '');
-      const d = line.delta[key];
-      const add = d == null ? '' : '（' + line.prefix + signed(key, d) + '）';
+      const d = line.delta[key] == null ? null : deltaOf(key, v, line.delta[key]);
+      const add = d == null ? '' : '（' + line.prefix + mtgSigned_(d) + '）';   // 件数の前回比も「件」を付けない（各資料のサマリーの表と同じ）
       const r = d == null ? 0 : Math.round(d * 10) / 10;
       const spans = add ? [{start: main.length, end: main.length + add.length, bold: false, color: r > 0 ? c.plus : r < 0 ? c.minus : c.faint}] : undefined;
       return cell(main + add, {align: 'END', bold: !!bold, spans});
@@ -5723,15 +5736,38 @@ function mtgOverviewSlide_(sections) {
       .map(x => (line.total && x.fill !== c.gap ? Object.assign({}, x, {bold: true, fill: c.greenSoft}) : x)), 0));
     return [mtgHeadRow_(columns, labels, size)].concat(rows);
   };
+  // 下の出典の行は小さくして下に寄せ（slide.compactFoot）、表をその分下まで使う（列が多いので。2026/12/17）
+  const bottom = S.compactBottom;
+  // 値（前回比）が1行に入る大きさ（表の部品が折り返したセルがあれば 0.5pt ずつ小さくする。7pt まで。それでも入らなければ折り返したまま）
+  const wrapped = list => list.slice(1).some(r => r.cells.slice(1, keys.length + 1).some(cell => /\n/.test(String(cell.text || ''))));
   let size = S.bodySize;
   let rows = build(size);
-  const height = list => list.reduce((h, r) => h + r.h, 0);
-  while (top + height(rows) > S.bottom && size - 0.5 >= S.minFitSize) {
+  while (wrapped(rows) && size - 0.5 >= S.minFitSize) {
     size = Math.round((size - 0.5) * 10) / 10;
     rows = build(size);
   }
-  return Object.assign({title: MTG_TITLES.overview, lead, elements: [{type: 'table', x: S.x, y: top, columns, rows}]},
-    marked ? {note: '※ は「' + G + '」のシートを除いた合計'} : {});
+  const height = list => list.reduce((h, r) => h + r.h, 0);
+  while (top + height(rows) > bottom && size - 0.5 >= S.minFitSize) {
+    size = Math.round((size - 0.5) * 10) / 10;
+    rows = build(size);
+  }
+  // 今年度の粗利の出し方は、出典の行に小さく書く
+  // （出典の行が1行に入る長さ。粗利率は粗利の入った案件で出す）
+  const notes = [fy + '粗利＝売上×粗利率（粗利入力済み案件の想定粗利÷想定売上）'].concat(marked ? ['※ は「' + G + '」を除いた合計'] : []);
+  return {title: MTG_TITLES.overview, lead, elements: [{type: 'table', x: S.x, y: top, columns, rows}], note: notes.join('　'), compactFoot: true};
+}
+
+/**
+ * 会議サマリの中身（s）の、粗利と今年度の売上の年度（全サブインダストリーの状況・統合版の前のページに使う。mtgCombinedLite_ に入れる形）：
+ * {hasGross: 粗利（百万）の列があるか, total: 想定粗利の合計（失注除く）, start: 前回の値, known: 前回の時点に粗利の列があったか,
+ *  base: 粗利の入った案件の {amount, gross}（今の粗利率の元）, baseStart: 前回の粗利率の元, salesYear: 今年度の売上の列の年度（無ければ null）}。中身が無ければ null
+ */
+function mtgGrossInfo_(s) {
+  if (!s || !s.composition) return null;
+  const c = s.composition;
+  const gb = s.grossBridge;
+  return {hasGross: !!c.hasGross, total: c.grossTotal || 0, start: gb ? gb.start : null, known: !!(gb && gb.known),
+    base: c.grossBase || null, baseStart: gb && gb.baseStart || null, salesYear: c.salesYear || null};
 }
 
 /**
