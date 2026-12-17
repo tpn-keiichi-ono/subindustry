@@ -150,7 +150,11 @@ const MTG_OPTIONS = {
   combined: {
     enabled: true,
     name: '全サブインダストリー',     // 表紙の見出し・ファイル名の {name}・インデックスの列の見出し
-    coverTone: 'cover'                // ひな形が無いときの表紙の色（'cover' 緑・'combined' 紫。MTG_COVER）
+    coverTone: 'cover',               // ひな形が無いときの表紙の色（'cover' 緑・'combined' 紫。MTG_COVER）
+    // 各サブインダストリーのページの作り方（2026/12/17）：'links' は「INDEX_会議資料」のその会議日の「会議資料」のセルのリンク先の資料（PDF。手で直して
+    // 差し替えた資料も）をそのままつなげる（MeetingMerge.gs）。'build' は前の版（シートの値から作り直す）。前のページはどちらもシートの値から作る
+    source: 'links',
+    pdfLibUrl: 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'   // PDF をつなげる部品（pdf-lib。MIT License）
   },
   // 統合版（報告用。MeetingCompact.gs。エディタで createBusinessMtgReportingSummary() を実行して作る。2026/11/09 から）：表紙（統合版と同じひな形）→
   // 全サブインダストリーの状況・計画進捗（確定（A＋B）の横棒と計画線・計画・進捗率（A＋B）・確定（A＋B）/件・見込（C）/件・期待値合計・前回比・案件数・
@@ -1373,7 +1377,7 @@ function mtgJobSaveResult_(message) {
  * 区切った会議サマリの続き（時間主導のトリガーから。1回きり）。保存した仕事を続け、まだ残れば、また区切って次を予約する。
  * 終わったら（止まったら）知らせを保存する（showBusinessMtgSummariesResult() で出す。実行ログにも出す）
  */
-function continueBusinessMtgSummaries() {
+async function continueBusinessMtgSummaries() {
   const started = mtgNow_();
   const R = MTG_OPTIONS.run;
   mtgJobDeleteTriggers_();
@@ -1403,7 +1407,10 @@ function continueBusinessMtgSummaries() {
   let message;
   try {
     const run = combined ? deckJob.run : mtgJobRun_;
-    if (!run(SpreadsheetApp.getActiveSpreadsheet(), job, started)) return;   // また区切った（次を予約した）
+    // 統合版をリンク先の資料からつなげる仕上げは async（pdf-lib。MeetingMerge.gs）。ほかは今までどおり（待つものが無い）
+    let done = run(SpreadsheetApp.getActiveSpreadsheet(), job, started, {async: true});
+    if (done && typeof done.then === 'function') done = await done;
+    if (!done) return;   // また区切った（次を予約した）
     message = combined ? deckJob.message(job, true) : mtgJobMessage_(job, true);
   } catch (error) {
     console.error(error && error.stack || error);
@@ -2616,8 +2623,12 @@ function mtgSummaries_(ss, names, now, final, meeting, point, asOf) {
  * 順に、各サブインダストリーの資料（sheetsPerRead シートずつ読んで中身を作り、資料ごとにスライドを足す）→ 前のページ（表紙・目次・状況・計画）を足して
  * 仕上げ（PDF）→ 会議のフォルダへの格納とインデックス。次の仕事が見積もり（MTG_OPTIONS.run）で上限を越えそうなら、仕事を保存して続きを予約し、false を返す
  */
-function mtgCombinedRun_(ss, job, started) {
+function mtgCombinedRun_(ss, job, started, runOptions) {
   const o = MTG_OPTIONS;
+  // リンク先の資料をつなげる形（combined.source 'links'。MeetingMerge.gs）：各サブインダストリーは、前のページに使う中身（mtgCombinedLite_）と
+  // リンク先のファイルだけを覚え、スライドは作らない。仕上げ（つなげる）は async なので、続きのトリガー（runOptions.async）の中で動かす
+  const links = (job.source || o.combined.source) === 'links';
+  job.source = links ? 'links' : 'build';
   const R = o.run;
   const fits = ms => mtgNow_() - started + ms <= R.limitMs;
   // この実行で1つでも進んだか。まだ進んでいなければ、見積もりの時間が足りなくても区切らずに続ける（シートと記録を読むのに時間がかかる
@@ -2627,7 +2638,7 @@ function mtgCombinedRun_(ss, job, started) {
   const folder = mtgFolder_(ss);
   job.folderUrl = folder.getUrl();
   const fileName = mtgCombinedFileName_(job.meeting, job.variant);
-  if (!job.deck) {
+  if (!job.deck && !links) {
     job.deck = mtgDeckStart_(fileName, folder);
     mtgJobCheckpoint_(job);
   }
@@ -2641,6 +2652,15 @@ function mtgCombinedRun_(ss, job, started) {
     for (let i = 0; i < summaries.length; i++) {
       if (i > 0 && !fits(R.deckMs)) return mtgJobPause_(job);
       const summary = summaries[i];
+      if (links) {
+        const doc = mtgIndexDocFile_(ss, summary.name, job.meeting);
+        if (doc.error) throw new Error('「' + summary.name + '」の会議資料を読めません：' + doc.error);
+        job.items.push({name: summary.name, start: 0, pages: 0, lite: mtgCombinedLite_(summary), fileId: doc.fileId});
+        progressed = true;
+        job.crashes = 0;
+        mtgJobCheckpoint_(job);
+        continue;
+      }
       const timer = mschTimer_(mtgCombinedLabel_(job.variant) + 'のスライド（' + summary.name + '）', true);
       // 報告案件版（variant 'report'）は、各サブインダストリーの報告案件版のページ（mtgReportSlides_）。前回の会議の宿題事項も読む
       // （個別の報告案件版と同じ。読まないと、どのサブインダストリーも「前の RX Business Meeting の宿題の列が無い」になった。2026/11/20）
@@ -2655,6 +2675,11 @@ function mtgCombinedRun_(ss, job, started) {
       job.crashes = 0;   // 進んだので、止められた回数も数え直す
       mtgJobCheckpoint_(job);   // 資料ごとに進み具合を保存（実行が止められても、この資料の次から。mtgCombinedRecover_）
     }
+  }
+  // リンク先の資料をつなげる形：つなげるのは続きのトリガーの中（async）。今の実行が async でなければ、続きを予約して区切る
+  if (links && !job.result) {
+    if (!(runOptions && runOptions.async) || (progressed && !fits(R.combinedFinishMs))) return mtgJobPause_(job);
+    return mtgCombinedMergeFinish_(job, folder, fileName);
   }
   // 前のページ（すべての資料のページが決まってから）を足して仕上げる
   if (!job.result) {
@@ -2766,6 +2791,21 @@ function mtgCombinedCheck_(meeting, point, cancelJob, variant) {
   }
   const names = mtgTrackedNames_(ss);
   if (!names.length) return {error: '追跡しているシート（test.gs の DIFF_RULES）が見つかりません。'};
+  // リンク先の資料をつなげる形（combined.source 'links'。2026/12/17）：すべてのサブインダストリーの、インデックスのその会議日の「会議資料」のセルに
+  // PDF のリンクがある。満たさなければ作らずに終える
+  if (o.source === 'links') {
+    const bad = names.map(name => ({name, got: mtgIndexDocFile_(ss, name, meeting)})).filter(x => x.got.error);
+    if (bad.length) {
+      return {error: mtgCombinedLabel_(variant) + 'を作れません。「' + MTG_OPTIONS.index.sheet + '」の会議日 ' + meeting + ' の会議資料（リンク先の PDF）を読めないサブインダストリーがあります（' +
+        bad.length + '件）：\n' + bad.map(x => '・' + x.name + '：' + x.got.error).join('\n') + '\n\n' +
+        'すべてのサブインダストリーの本番の資料を作るか、会議資料のセルに資料（PDF）のリンクを貼ってから、もう一度実行してください。'};
+    }
+    return {text: '「' + o.name + '」の資料（' + names.length + 'サブインダストリーを1つにまとめた' + mtgCombinedLabel_(variant) + '）を作ります。\n\n' +
+      '各サブインダストリーのページは、「' + MTG_OPTIONS.index.sheet + '」の会議日 ' + mtgDateLabel_(meeting) + ' の会議資料のセルのリンク先の資料（PDF）を、そのままつなげます' +
+      '（手で直して差し替えた資料も、そのまま入ります）。表紙・目次・全サブインダストリーの状況・計画に対する積み上げは、今のシートの値で作ります。\n\n' +
+      '会議のフォルダに格納します（会議日の記録・時点コピーは変えません）。つなげるのは自動の続きの実行で行うので、終わったら showBusinessMtgSummariesResult() で確かめてください。\n' +
+      '比べる時点（全サブインダストリーの状況）：' + (point ? mtgChosenText_(point) + '（全シート共通）' : '前回の会議（シートごと）')};
+  }
   // 実行の条件：すべてのサブインダストリーの、この会議日の本番の資料（PDF）ができている（会議日の記録と会議のフォルダの PDF で確かめる）。満たさなければ作らずに終える
   const missing = mtgMeetingPending_(ss, meeting);
   if (missing.length) {

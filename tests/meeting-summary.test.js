@@ -2717,6 +2717,79 @@ test('統合版：createBusinessMtgSummaries() では作らず、すべてのシ
   assert.match(gas.alerts[gas.alerts.length - 1].message, /・全サブインダストリー：1件/);
 });
 
+/**
+ * pdf-lib の代わり（テスト用）：PDF のバイト列の1バイト目をページの数とみなす。つなげた PDF は、ページの数を1バイトにして保存する
+ * （目次のページのリンクは pages[i].annots に入る）
+ */
+function fakePdfLib() {
+  const doc = n => ({
+    pages: Array.from({length: n}, (_, i) => ({i})),
+    getPageCount() { return this.pages.length; },
+    getPageIndices() { return this.pages.map((_, i) => i); },
+    async copyPages(src, idx) { return idx.map(i => ({from: src, i})); },
+    addPage(p) { this.pages.push(Object.assign({}, p)); },
+    getPage(i) {
+      const p = this.pages[i];
+      return Object.assign(p, {getWidth: () => 720, getHeight: () => 405, ref: 'ref' + i, node: {set: (key, value) => { p.annots = value; }}});
+    },
+    context: {register: x => x, obj: x => x},
+    async save() { return new Uint8Array([this.pages.length]); }
+  });
+  const lib = {PDFName: {of: name => name}, docs: [], PDFDocument: {
+    async load(bytes) { const d = doc(bytes[0] || 0); lib.docs.push(d); return d; },
+    async create() { const d = doc(0); lib.merged = d; return d; }
+  }};
+  return lib;
+}
+
+test('統合版（2026/12/17）：INDEX_会議資料 の会議資料のセルのリンク先の PDF（手で差し替えた資料も）をそのままつなげる。前のページはシートの値で作り、目次のページ番号はつなげた資料のページの数で決める', async () => {
+  const {gas, g} = setup();
+  const o = gas.get('MTG_OPTIONS');
+  const meeting = g.mtgParseDate_('10/23', new Date());
+  meetingFolders(gas, [yymmdd(meeting) + '_第5回会議']);
+  o.combined.enabled = true;
+  gas.confirmAnswer = 'YES';
+  gas.promptAnswers = ['1,2', '10/23'];
+  g.createBusinessMtgSummaries();   // 両シートとも本番（INDEX_会議資料 に資料のリンクを書く）
+  o.combined.source = 'links';
+  const ss = g.SpreadsheetApp.getActiveSpreadsheet();
+  const a = plain(g.mtgIndexDocFile_(ss, '新FMT', meeting));
+  const b = plain(g.mtgIndexDocFile_(ss, '新FMT2', meeting));
+  assert.ok(a.fileId && b.fileId && !a.error && !b.error, 'リンク先の PDF を読む：' + JSON.stringify([a, b]));
+  // 手で直した資料に差し替えた（リンク先を別の PDF に）
+  gas.files['edited-pdf-0000000000001'] = {mimeType: 'application/pdf', name: '直した資料.pdf', bytes: [4]};
+  gas.files[a.fileId] = {mimeType: 'application/pdf', name: 'a.pdf', bytes: [7]};
+  const index = ss.getSheetByName('INDEX_会議資料');
+  const found = index.getDataRange().getRichTextValues();
+  let at = null;
+  found.forEach((line, r) => line.forEach((v, c) => { if (v && v.getLinkUrl() && v.getLinkUrl().indexOf(b.fileId) >= 0) at = [r + 1, c + 1]; }));
+  assert.ok(at, '新FMT2 の会議資料のセル');
+  index.getRange(at[0], at[1]).setRichTextValues([[g.SpreadsheetApp.newRichTextValue().setText('直した資料').setLinkUrl('https://drive.google.com/file/d/edited-pdf-0000000000001/view').build()]]);
+  assert.strictEqual(plain(g.mtgIndexDocFile_(ss, '新FMT2', meeting)).fileId, 'edited-pdf-0000000000001');
+  // リンクが無い・PDF でないと作らない
+  assert.match(plain(g.mtgIndexDocFile_(ss, '新FMT', '2001/01/01')).error, /会議資料のセルが無い/);
+  gas.files['sheet-0000000000000000001'] = {mimeType: 'application/vnd.google-apps.spreadsheet', name: '表'};
+  assert.strictEqual(g.mtgDriveFileId_('https://docs.google.com/spreadsheets/d/sheet-0000000000000000001/edit'), 'sheet-0000000000000000001');
+
+  // 作る：最初の実行は、各サブインダストリーの中身（前のページ用）とリンク先を覚えて区切り、続き（async）でつなげる
+  const lib = fakePdfLib();
+  gas.global.PDFLib = lib;
+  gas.pdfBytes = [g.mtgCombinedFrontCount_()];   // 前のページ（Google スライドから書き出した PDF）のページの数
+  const message = g.mtgCombinedStart_(meeting, null, false, false, '');
+  assert.match(message, /区切|続き/, '最初の実行は区切る：' + message);
+  await g.continueBusinessMtgSummaries();
+  // 前のページ（表紙・目次・状況・計画）5枚 + 新FMT 7枚 + 新FMT2（直した資料）4枚
+  const front = g.mtgCombinedFrontCount_();
+  assert.strictEqual(lib.merged.getPageCount(), front + 7 + 4);
+  const out = gas.driveFiles.filter(f => /_全サブインダストリー_RX Business Meeting用資料\.pdf$/.test(f.name));
+  assert.ok(out.length && out[out.length - 1].blob.getBytes()[0] === front + 11, 'つなげた PDF を保存する');
+  assert.ok(gas.driveFiles.filter(f => /_前のページ\.pdf$/.test(f.name)).every(f => gas.trashed.indexOf(f.id) >= 0), '前のページの一時のファイルは消す');
+  // 目次のリンク：新FMT は前のページの次（6ページ目）、新FMT2 はその7ページあと
+  const links = (lib.merged.pages[1].annots || []).map(x => x.Dest[0]);
+  assert.ok(links.indexOf('ref' + front) >= 0 && links.indexOf('ref' + (front + 7)) >= 0, '目次から各資料の表紙へ：' + links.join(','));
+  assert.match(gas.get('MTG_OPTIONS').combined.pdfLibUrl, /^https:\/\/cdn\.jsdelivr\.net\/npm\/pdf-lib@1\.17\.1\//, 'pdf-lib は版を固定して読む');
+});
+
 test('createBusinessMtgReportCombinedSummary（統合版の報告案件版）：前のページは統合版と同じで、各サブインダストリーは報告案件版のページ（宿題・報告案件・変化のある案件）。ファイル名に「_報告案件版」、会議のフォルダに格納', () => {
   const {gas, g} = setup();
   const o = gas.get('MTG_OPTIONS');

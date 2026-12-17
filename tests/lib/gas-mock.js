@@ -1084,7 +1084,8 @@ function createGas(options) {
     createFile(blob) {
       const fileId = 'file-' + (gas.driveFiles.length + 1);
       gas.driveFiles.push({id: fileId, folder: id, name: blob.getName(), blob});
-      return {getId: () => fileId, getName: () => blob.getName(), getUrl: () => 'https://drive.google.com/file/d/' + fileId + '/view'};
+      return {getId: () => fileId, getName: () => blob.getName(), getUrl: () => 'https://drive.google.com/file/d/' + fileId + '/view',
+        getBlob: () => blob, setTrashed(flag) { if (flag) gas.trashed.push(fileId); return this; }};
     },
     /** フォルダの中のファイル（gas.driveFiles。種類は blob の getContentType、更新日時は updated）。mimeType を渡せばその種類だけ */
     getFiles(mimeType) {
@@ -1117,8 +1118,18 @@ function createGas(options) {
         setTrashed(flag) { if (flag) gas.trashed.push(id); return this; },
         getName: () => (gas.driveFiles.find(f => f.id === id) || gas.files[id] || {name: id}).name || id,
         getLastUpdated: () => new Date((gas.files[id] || {}).updated || 0),
+        /** ファイルの中身（gas.files[id].bytes。フォルダに作ったファイルは、その blob） */
+        getBlob() {
+          const made = gas.driveFiles.find(f => f.id === id);
+          if (made && made.blob && !(gas.files[id] && gas.files[id].bytes)) return made.blob;
+          const bytes = ((gas.files[id] || {}).bytes || []).slice();
+          return {getBytes: () => bytes.slice(), getContentType: () => (gas.files[id] || {}).mimeType || 'application/pdf', getName: () => (gas.files[id] || {}).name || id};
+        },
         isTrashed: () => gas.trashed.indexOf(id) >= 0,
         getMimeType: () => (gas.files[id] || {}).mimeType ||
+          // フォルダに作ったファイル（PDF など）は、その blob の種類
+          ((gas.driveFiles.find(f => f.id === id) || {}).blob && gas.driveFiles.find(f => f.id === id).blob.getContentType &&
+            gas.driveFiles.find(f => f.id === id).blob.getContentType()) ||
           (gas.slideTemplates[id] ? 'application/vnd.google-apps.presentation' : 'application/vnd.google-apps.spreadsheet'),
         getUrl: () => (gas.driveFiles.some(f => f.id === id) ? 'https://drive.google.com/file/d/' + id + '/view'
           : 'https://docs.google.com/presentation/d/' + id + '/edit'),
@@ -1466,6 +1477,9 @@ function createGas(options) {
       // 事前資料の格納先（全サブインダストリー共通）も本物のフォルダにしない（格納のテストで meetingFolder を設定する）
       if (typeof MTG_OPTIONS !== 'undefined') {
         MTG_OPTIONS.combined.enabled = false;
+        // 統合版の各サブインダストリーのページは、テストでは前の版（シートの値から作り直す）で確かめる。リンク先の PDF をつなげる形（'links'。本物の設定）は、
+        // そのテストだけで使う（本物の設定は gas.get('MTG_OPTIONS') を読む前の値を tests/project.test.js で確かめる）
+        MTG_OPTIONS.combined.source = 'build';
         MTG_OPTIONS.meetingFolder = '';
         // PowerPoint の書き出しは、そのテストだけで使う（ほかのテストのファイルの数・UrlFetchApp の記録を変えないように）
         MTG_OPTIONS.exportPptx = false;
