@@ -559,6 +559,7 @@ const MTG_TITLES = {
   summary: 'サマリー',
   homework: '前回の宿題事項',
   review: 'ふりかえり',
+  outlookMoves: '計画進捗の変化の要因',   // 統合版（報告用）のいちばん後ろ（MeetingCompact.gs の mtgCompactOutlookMovesSlides_。2026/12/21）
   pipeline: 'パイプラインの変化',
   progress: '前回から変化のある案件',
   focus: '期待値上位案件の状況・課題',

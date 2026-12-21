@@ -198,11 +198,12 @@ function mtgCompactFront_(summaries, meeting, final, now, part) {
 
 /**
  * 計画進捗の変化の要因（FY26売上。2026/12/21）：全サブインダストリーの状況・計画進捗（①）の数字（確定（A＋B）と A〜D の合計）の前回比を動かした案件を、
- * 差の大きい順に1つの表に並べる（サブインダストリー・得意先／案件名・変わったこと・FY26売上（前回 → 今回）・A＋B の差・A〜D の差）。
- * 数え方は①と同じ（受注月が今年度の案件の今年度の売上。確度は compact.outlookRanks、確定は compact.sureRanks）。入らない案件は「ほか N件」の1行にまとめ、
- * いちばん下に合計（①の前回比と同じ）。中身は summary.salesMoves（mtgSalesMovesOf_）
+ * サブインダストリーごとにまとめて並べる（シートの順。サブインダストリーの行に件数と小計、その下に案件を差の大きい順に：得意先／案件名・変わったこと・
+ * FY26売上（前回 → 今回）・A＋B の差・A〜D の差）。数え方は①と同じ（受注月が今年度の案件の今年度の売上。確度は compact.outlookRanks、確定は compact.sureRanks）。
+ * 全件を載せ、1枚に入らなければ「（続き）」のページに続ける（ページの下まで詰め、サブインダストリーの途中で分けるときは、続きのページにサブインダストリーの行を
+ * もう一度出す）。最後のページのいちばん下に合計（①の前回比と同じ）。ページの数が決まらないので、資料のいちばん後ろに置く。中身は summary.salesMoves（mtgSalesMovesOf_）
  */
-function mtgCompactOutlookMovesSlide_(summaries) {
+function mtgCompactOutlookMovesSlides_(summaries) {
   const S = MTG_SLIDE;
   const o = MTG_OPTIONS;
   const c = o.colors;
@@ -212,66 +213,59 @@ function mtgCompactOutlookMovesSlide_(summaries) {
   const sureLabel = (C.sureRanks || ['A', 'B']).join('＋');
   const ranks = C.outlookRanks || ['A', 'B', 'C', 'D'];
   const allLabel = ranks[0] + '〜' + ranks[ranks.length - 1];
-  const title = MTG_TITLES.outlookMoves || '計画進捗の変化の要因（' + fy + '売上）';
-  const items = [];
-  const total = {ab: 0, ad: 0, count: 0};
-  const rest = {ab: 0, ad: 0, count: 0};
-  summaries.forEach(s => {
-    const m = s.salesMoves;
-    if (!m) return;
-    total.ab += m.dAB || 0;
-    total.ad += m.dAD || 0;
-    total.count += m.count || 0;
-    (m.items || []).forEach(it => items.push(Object.assign({sub: s.name}, it)));
-    rest.ab += m.moreAB || 0;
-    rest.ad += m.moreAD || 0;
-    rest.count += m.more || 0;
-  });
+  const title = MTG_TITLES.outlookMoves + '（' + fy + '売上）';
   const weight = it => Math.abs(it.dAB || 0) + Math.abs(it.dAD || 0);
-  items.sort((a, b) => weight(b) - weight(a));
+  // サブインダストリーごと（シートの順。変わった案件のあるものだけ）
+  const groups = summaries.filter(s => s.salesMoves && s.salesMoves.count).map(s => ({name: s.name, m: s.salesMoves,
+    items: (s.salesMoves.items || []).slice().sort((a, b) => weight(b) - weight(a))}));
+  const total = groups.reduce((t, x) => ({ab: t.ab + (x.m.dAB || 0), ad: t.ad + (x.m.dAD || 0), count: t.count + (x.m.count || 0)}), {ab: 0, ad: 0, count: 0});
   const signed = v => mtgSigned_(Math.round((v || 0) * 10) / 10);
   const colorOf = v => { const r = Math.round((v || 0) * 10) / 10; return r > 0 ? c.plus : r < 0 ? c.minus : c.faint; };
-  const lead = '前回比：確定（' + sureLabel + '）' + signed(total.ab) + '・' + allLabel + ' の合計 ' + signed(total.ad) + '（' + fy + '売上。百万円）の要因となった案件 ' +
-    total.count + '件（差の大きい順）。';
-  const columns = mtgColumns_([96, 196, 168, 92, 62, 62], 1);
+  const lead = '前回比：確定（' + sureLabel + '）' + signed(total.ab) + '・' + allLabel + ' の合計 ' + signed(total.ad) + '（' + fy + '売上）の要因となった案件 ' +
+    total.count + '件。';
+  const columns = mtgColumns_([108, 196, 160, 88, 62, 62], 1);
   const labels = ['サブインダストリー', '得意先／案件名', '変わったこと（前回 → 今回）', fy + '売上\n（前回 → 今回）', '確定\n（' + sureLabel + '）', allLabel + '\nの合計'];
+  const size = 8;   // 件数が多いので、表の字は 8pt（ほかの表は 9pt）
+  const head = mtgHeadRow_(columns, labels, size);
+  if (!groups.length) {
+    return [{title, lead, compactFoot: true, elements: mtgEmptyTable_(columns, head, 'none', '前回から' + fy + '売上の変わった案件は無い')}];
+  }
+  const cell = (text, extra) => Object.assign({text, size, lines: 2, fill: c.white, color: c.body}, extra || {});
+  const num = (v, extra) => cell(signed(v), Object.assign({align: 'END', color: colorOf(v)}, extra || {}));
+  const band = {fill: c.greenSoft};
+  const groupRow = (x, again) => mtgRow_(columns, [cell(x.name, Object.assign({bold: true, color: c.ink}, band)),
+    cell(x.m.count + '件' + (again ? '（続き）' : ''), Object.assign({color: c.muted}, band)), cell('', band), cell('', band),
+    num(x.m.dAB, Object.assign({bold: true}, band)), num(x.m.dAD, Object.assign({bold: true}, band))], 0);
+  const itemRow = it => mtgRow_(columns, [cell(''), cell(it.customer + '／' + it.project), cell(it.what),
+    cell(mtgAmount_(it.prev) + ' → ' + mtgAmount_(it.now), {align: 'END'}), num(it.dAB), num(it.dAD)], 0);
+  const sum = {fill: c.green};
+  const totalRow = mtgRow_(columns, [cell('合計', Object.assign({bold: true, color: c.white}, sum)), cell(total.count + '件', Object.assign({bold: true, color: c.white}, sum)),
+    cell('', sum), cell('', sum), cell(signed(total.ab), Object.assign({align: 'END', bold: true, color: c.white}, sum)),
+    cell(signed(total.ad), Object.assign({align: 'END', bold: true, color: c.white}, sum))], 0);
   const top = Math.max(S.summaryTop, Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h)) + 4);
-  const build = (size, shown) => {
-    const cell = (text, extra) => Object.assign({text, size, lines: 2, fill: c.white, color: c.body}, extra || {});
-    const num = (v, extra) => cell(signed(v), Object.assign({align: 'END', bold: true, color: colorOf(v)}, extra || {}));
-    const rows = shown.map(it => mtgRow_(columns, [
-      cell(it.sub, {bold: true, color: c.ink, fill: c.greenSoft}),
-      cell(it.customer + '／' + it.project),
-      cell(it.what),
-      cell(mtgAmount_(it.prev) + ' → ' + mtgAmount_(it.now), {align: 'END'}),
-      num(it.dAB), num(it.dAD)
-    ], 0));
-    const hidden = items.slice(shown.length);
-    const more = {count: hidden.length + rest.count, ab: hidden.reduce((t, it) => t + (it.dAB || 0), 0) + rest.ab,
-      ad: hidden.reduce((t, it) => t + (it.dAD || 0), 0) + rest.ad};
-    if (more.count) {
-      rows.push(mtgRow_(columns, [cell(''), cell('ほか ' + more.count + '件', {color: c.muted}), cell(''), cell(''),
-        num(more.ab, {bold: false}), num(more.ad, {bold: false})], 0));
-    }
-    const sumFill = {fill: c.greenSoft};
-    rows.push(mtgRow_(columns, [cell('合計', Object.assign({bold: true, color: c.ink}, sumFill)), cell(total.count + '件', Object.assign({bold: true}, sumFill)),
-      cell('', sumFill), cell('', sumFill), num(total.ab, sumFill), num(total.ad, sumFill)], 0));
-    return [mtgHeadRow_(columns, labels, size)].concat(rows);
+  const room = S.compactBottom - top - head.h;
+  // ページに分ける：ページの下まで詰めて並べ、サブインダストリーの途中で分けるときは、続きのページにサブインダストリーの行をもう一度出す
+  // （サブインダストリーの行だけがページの最後に残らないよう、その行と最初の案件が入らなければ次のページから）
+  const pages = [[]];
+  let used = 0;
+  const put = row => {
+    if (used + row.h > room && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+    pages[pages.length - 1].push(row);
+    used += row.h;
   };
-  const height = list => list.reduce((h, r) => h + r.h, 0);
-  // 入るだけ並べる（字は 9pt から 7.5pt まで。それでも入らなければ下から「ほか N件」にまとめる）
-  let size = S.bodySize;
-  let count = items.length;
-  let rows = build(size, items.slice(0, count));
-  while (top + height(rows) > S.compactBottom && (size > 7.5 || count > 0)) {
-    if (size > 7.5) size = Math.round((size - 0.5) * 10) / 10;
-    else count--;
-    rows = build(size, items.slice(0, count));
-  }
-  if (!items.length && !rest.count) {
-    return {title, lead, compactFoot: true, elements: mtgEmptyTable_(columns, mtgHeadRow_(columns, labels), 'none', '前回から' + fy + '売上の変わった案件は無い')};
-  }
-  return {title, lead, compactFoot: true, elements: [{type: 'table', x: S.x, y: top, columns, rows}]};
+  groups.forEach(x => {
+    const rows = [groupRow(x)].concat(x.items.map(itemRow));
+    const need = rows[0].h + (rows[1] ? rows[1].h : 0);
+    if (used && used + need > room) { pages.push([]); used = 0; }
+    rows.forEach((row, k) => {
+      if (k && used + row.h > room) { pages.push([]); used = 0; put(groupRow(x, true)); }
+      put(row);
+    });
+  });
+  // 合計の行は、最後のページに入るときだけ（合計はリード文にもあるので、合計の行だけのページは作らない）
+  if (used + totalRow.h <= room) pages[pages.length - 1].push(totalRow);
+  return pages.map((rows, n) => ({title: n ? title.replace(/）$/, '・続き）') : title, lead, compactFoot: true,
+    elements: [{type: 'table', x: S.x, y: top, columns, rows: [head].concat(rows)}]}));
 }
 
 /**
