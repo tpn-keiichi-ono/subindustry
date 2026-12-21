@@ -197,6 +197,84 @@ function mtgCompactFront_(summaries, meeting, final, now, part) {
 }
 
 /**
+ * 計画進捗の変化の要因（FY26売上。2026/12/21）：全サブインダストリーの状況・計画進捗（①）の数字（確定（A＋B）と A〜D の合計）の前回比を動かした案件を、
+ * 差の大きい順に1つの表に並べる（サブインダストリー・得意先／案件名・変わったこと・FY26売上（前回 → 今回）・A＋B の差・A〜D の差）。
+ * 数え方は①と同じ（受注月が今年度の案件の今年度の売上。確度は compact.outlookRanks、確定は compact.sureRanks）。入らない案件は「ほか N件」の1行にまとめ、
+ * いちばん下に合計（①の前回比と同じ）。中身は summary.salesMoves（mtgSalesMovesOf_）
+ */
+function mtgCompactOutlookMovesSlide_(summaries) {
+  const S = MTG_SLIDE;
+  const o = MTG_OPTIONS;
+  const c = o.colors;
+  const C = o.compact;
+  const now = summaries.length && summaries[0].now ? new Date(summaries[0].now) : new Date();
+  const fy = 'FY' + mtgFiscalYearKey_(now);
+  const sureLabel = (C.sureRanks || ['A', 'B']).join('＋');
+  const ranks = C.outlookRanks || ['A', 'B', 'C', 'D'];
+  const allLabel = ranks[0] + '〜' + ranks[ranks.length - 1];
+  const title = MTG_TITLES.outlookMoves || '計画進捗の変化の要因（' + fy + '売上）';
+  const items = [];
+  const total = {ab: 0, ad: 0, count: 0};
+  const rest = {ab: 0, ad: 0, count: 0};
+  summaries.forEach(s => {
+    const m = s.salesMoves;
+    if (!m) return;
+    total.ab += m.dAB || 0;
+    total.ad += m.dAD || 0;
+    total.count += m.count || 0;
+    (m.items || []).forEach(it => items.push(Object.assign({sub: s.name}, it)));
+    rest.ab += m.moreAB || 0;
+    rest.ad += m.moreAD || 0;
+    rest.count += m.more || 0;
+  });
+  const weight = it => Math.abs(it.dAB || 0) + Math.abs(it.dAD || 0);
+  items.sort((a, b) => weight(b) - weight(a));
+  const signed = v => mtgSigned_(Math.round((v || 0) * 10) / 10);
+  const colorOf = v => { const r = Math.round((v || 0) * 10) / 10; return r > 0 ? c.plus : r < 0 ? c.minus : c.faint; };
+  const lead = '前回比：確定（' + sureLabel + '）' + signed(total.ab) + '・' + allLabel + ' の合計 ' + signed(total.ad) + '（' + fy + '売上。百万円）の要因となった案件 ' +
+    total.count + '件（差の大きい順）。';
+  const columns = mtgColumns_([96, 196, 168, 92, 62, 62], 1);
+  const labels = ['サブインダストリー', '得意先／案件名', '変わったこと（前回 → 今回）', fy + '売上\n（前回 → 今回）', '確定\n（' + sureLabel + '）', allLabel + '\nの合計'];
+  const top = Math.max(S.summaryTop, Math.max.apply(null, mtgLead_(lead).map(e => e.y + e.h)) + 4);
+  const build = (size, shown) => {
+    const cell = (text, extra) => Object.assign({text, size, lines: 2, fill: c.white, color: c.body}, extra || {});
+    const num = (v, extra) => cell(signed(v), Object.assign({align: 'END', bold: true, color: colorOf(v)}, extra || {}));
+    const rows = shown.map(it => mtgRow_(columns, [
+      cell(it.sub, {bold: true, color: c.ink, fill: c.greenSoft}),
+      cell(it.customer + '／' + it.project),
+      cell(it.what),
+      cell(mtgAmount_(it.prev) + ' → ' + mtgAmount_(it.now), {align: 'END'}),
+      num(it.dAB), num(it.dAD)
+    ], 0));
+    const hidden = items.slice(shown.length);
+    const more = {count: hidden.length + rest.count, ab: hidden.reduce((t, it) => t + (it.dAB || 0), 0) + rest.ab,
+      ad: hidden.reduce((t, it) => t + (it.dAD || 0), 0) + rest.ad};
+    if (more.count) {
+      rows.push(mtgRow_(columns, [cell(''), cell('ほか ' + more.count + '件', {color: c.muted}), cell(''), cell(''),
+        num(more.ab, {bold: false}), num(more.ad, {bold: false})], 0));
+    }
+    const sumFill = {fill: c.greenSoft};
+    rows.push(mtgRow_(columns, [cell('合計', Object.assign({bold: true, color: c.ink}, sumFill)), cell(total.count + '件', Object.assign({bold: true}, sumFill)),
+      cell('', sumFill), cell('', sumFill), num(total.ab, sumFill), num(total.ad, sumFill)], 0));
+    return [mtgHeadRow_(columns, labels, size)].concat(rows);
+  };
+  const height = list => list.reduce((h, r) => h + r.h, 0);
+  // 入るだけ並べる（字は 9pt から 7.5pt まで。それでも入らなければ下から「ほか N件」にまとめる）
+  let size = S.bodySize;
+  let count = items.length;
+  let rows = build(size, items.slice(0, count));
+  while (top + height(rows) > S.compactBottom && (size > 7.5 || count > 0)) {
+    if (size > 7.5) size = Math.round((size - 0.5) * 10) / 10;
+    else count--;
+    rows = build(size, items.slice(0, count));
+  }
+  if (!items.length && !rest.count) {
+    return {title, lead, compactFoot: true, elements: mtgEmptyTable_(columns, mtgHeadRow_(columns, labels), 'none', '前回から' + fy + '売上の変わった案件は無い')};
+  }
+  return {title, lead, compactFoot: true, elements: [{type: 'table', x: S.x, y: top, columns, rows}]};
+}
+
+/**
  * 全サブインダストリーの状況・計画進捗（FY26売上）（①。2026/11/12 の FY26〜28 の1枚を、2026/11/25 に①FY26の内訳と②FY26〜28 に分けた）。
  * 横棒は今年度の売上（受注月が今年度の案件）を確度 A〜D（compact.outlookRanks）で積み上げ（棒の中に値。右に合計）、計画の位置に点線（compact.planLine）。
  * 右の列：計画・進捗率（A＋B）・確定（A＋B）・見込（C）・見込（D）（FY26）。FY27 以降は②（mtgCompactOutlookSpanSlide_）。
