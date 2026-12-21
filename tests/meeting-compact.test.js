@@ -1486,3 +1486,40 @@ test('RXシナリオの状況：プルダウンにある共通のシナリオ（
   gas.get('MTG_OPTIONS').compact.scenarioStatusSkip = '';
   assert.strictEqual(plain(g.mtgCompactScenarioBoardSlide_([lite]))[0].elements.filter(e => e.role === 'board-no').length, 3, "'' なら全部載せる");
 });
+
+test('計画進捗の変化の要因（2026/12/21）：状況・計画進捗と同じ数え方で、確定（A＋B）・A〜D の前回比を動かした案件をサブインダストリーごとに並べ、統合版（報告用）のいちばん後ろに入れる', () => {
+  const {gas, g, sheet} = setup();
+  gas.get('MTG_OPTIONS').compact.movesPage = true;
+  gas.get('MTG_OPTIONS').plan.monthColumn = 'orderMonth';   // 本物の設定と同じく受注月で（テストの既定は売上開始月）
+  g.recordDiffEdit(gas.edit(sheet, 'F4', '失注'));                     // B社：B → 失注（売上 30）
+  g.recordDiffEdit(gas.edit(sheet, 'I3', fiscalMonth(14)));            // A社：受注月を来年度へ（売上 70）
+  const s1 = summarize(g, '新FMT');
+  const s2 = summarize(g, '新FMT2');
+  const m = plain(s1.salesMoves);
+  const fyNext = 'FY' + (Number(g.mtgFiscalYearKey_(new Date())) + 1);
+  assert.deepStrictEqual(m.items.map(it => [it.customer, it.what, it.prev, it.now, it.dAB, it.dAD]), [
+    ['A社', '受注月 ' + fiscalMonth(8).slice(2) + ' → ' + fiscalMonth(14).slice(2) + '（' + fyNext + 'へ）', 70, 70, -70, -70],
+    ['B社', 'B → 失注', 30, 0, -30, -30],
+    ['C社', 'C → B', 10, 10, 10, 0]
+  ], '差の大きい順。D社（売上なし）・E社（失注のまま）は出さない');
+  assert.deepStrictEqual([m.count, m.dAB, m.dAD], [3, -90, -100]);
+  assert.strictEqual(plain(s2.salesMoves).count, 0, '新FMT2 は変化なし');
+  // 区切って作るときの中身（mtgCombinedLite_）にも持たせる
+  assert.deepStrictEqual(plain(g.mtgCombinedLite_(s1)).salesMoves.count, 3);
+  // ページ：サブインダストリーの行に件数と小計、その下に案件。変化の無いサブインダストリーは出さない
+  const slides = plain(g.mtgCompactSlides_([s1, s2], '2026/11/13', true));
+  const last = slides[slides.length - 1];
+  assert.match(last.title, /^計画進捗の変化の要因（FY\d+売上）$/, 'いちばん後ろ');
+  const rows = tableOf(last).rows.map(r => r.cells.map(cell => String(cell.text).replace(/\n/g, '')));
+  assert.deepStrictEqual(rows.slice(1).map(r => [r[0], r[1], r[4], r[5]]), [
+    ['新FMT', '3件', '▲90', '▲100'], ['', 'A社／店舗DX', '▲70', '▲70'], ['', 'B社／需要予測', '▲30', '▲30'], ['', 'C社／販促', '+10', '±0'], ['合計', '3件', '▲90', '▲100']
+  ]);
+  assert.match(leadOf(last), /前回比：確定（A＋B）▲90・A〜D の合計 ▲100（FY\d+売上）の要因となった案件 3件。/);
+  const C = gas.get('MTG_OPTIONS').colors;
+  assert.strictEqual(tableOf(last).rows[4].cells[4].spans ? null : tableOf(last).rows[4].cells[4].color, C.plus, '増えたら青');
+  // ページ番号は通し（最後のページの番号 = ページの数）
+  assert.strictEqual(last.elements.filter(e => e.role === 'page')[0].text, String(slides.length));
+  // 変化のあった案件だけの資料には入れない・設定で外せる
+  gas.get('MTG_OPTIONS').compact.movesPage = false;
+  assert.ok(!plain(g.mtgCompactSlides_([s1, s2], '2026/11/13', true)).some(sl => /計画進捗の変化の要因/.test(sl.title)));
+});

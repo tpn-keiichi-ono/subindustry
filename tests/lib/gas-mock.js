@@ -1480,6 +1480,8 @@ function createGas(options) {
         // 統合版の各サブインダストリーのページは、テストでは前の版（シートの値から作り直す）で確かめる。リンク先の PDF をつなげる形（'links'。本物の設定）は、
         // そのテストだけで使う（本物の設定は gas.get('MTG_OPTIONS') を読む前の値を tests/project.test.js で確かめる）
         MTG_OPTIONS.combined.source = 'build';
+        // 統合版（報告用）のいちばん後ろの「計画進捗の変化の要因」も、そのテストだけで使う（ほかのテストのページの数を変えないように）
+        MTG_OPTIONS.compact.movesPage = false;
         MTG_OPTIONS.meetingFolder = '';
         // PowerPoint の書き出しは、そのテストだけで使う（ほかのテストのファイルの数・UrlFetchApp の記録を変えないように）
         MTG_OPTIONS.exportPptx = false;

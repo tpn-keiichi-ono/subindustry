@@ -81,6 +81,12 @@ function mtgCompactFrontCount_(part) {
   return 1 + kinds * (MTG_OPTIONS.plan.enabled ? 4 : 2) + outlook;
 }
 
+/** 計画進捗の変化の要因のページを入れるか（compact.movesPage。今年度の売上の状況・計画進捗（FY26〜28）のページを入れるときだけ） */
+function mtgCompactMovesOn_() {
+  const C = MTG_OPTIONS.compact;
+  return !!(C.movesPage && C.salesPage && C.outlookPage);
+}
+
 /** 想定売上で集計したページを入れるか（compact.amountPages。今年度の売上のページを入れないときは、想定売上のページだけにする） */
 function mtgCompactAmountOn_() {
   const C = MTG_OPTIONS.compact;
@@ -128,7 +134,9 @@ function mtgCompactSlides_(summaries, meeting, final) {
     pages.push.apply(pages, mtgNumberSlides_(mtgCombinedFrame_([s], meeting, final), part.slides, page));
     page += part.slides.length;
   });
-  return mtgCompactFront_(summaries, meeting, final, now).concat(scenario, pages);
+  // いちばん後ろに、計画進捗の変化の要因（ページの数が決まらないので最後。2026/12/21）
+  const moves = mtgCompactMovesOn_() ? mtgNumberSlides_(mtgCombinedFrame_(summaries, meeting, final), mtgCompactOutlookMovesSlides_(summaries), page) : [];
+  return mtgCompactFront_(summaries, meeting, final, now).concat(scenario, pages, moves);
 }
 
 /**
@@ -234,7 +242,7 @@ function mtgCompactOutlookMovesSlides_(summaries) {
   const num = (v, extra) => cell(signed(v), Object.assign({align: 'END', color: colorOf(v)}, extra || {}));
   const band = {fill: c.greenSoft};
   const groupRow = (x, again) => mtgRow_(columns, [cell(x.name, Object.assign({bold: true, color: c.ink}, band)),
-    cell(x.m.count + '件' + (again ? '（続き）' : ''), Object.assign({color: c.muted}, band)), cell('', band), cell('', band),
+    cell(x.m.count + '件' + (x.m.more ? '（差の小さい ' + x.m.more + '件は省略）' : '') + (again ? '（続き）' : ''), Object.assign({color: c.muted}, band)), cell('', band), cell('', band),
     num(x.m.dAB, Object.assign({bold: true}, band)), num(x.m.dAD, Object.assign({bold: true}, band))], 0);
   const itemRow = it => mtgRow_(columns, [cell(''), cell(it.customer + '／' + it.project), cell(it.what),
     cell(mtgAmount_(it.prev) + ' → ' + mtgAmount_(it.now), {align: 'END'}), num(it.dAB), num(it.dAD)], 0);
@@ -1876,6 +1884,14 @@ function mtgCompactRun_(ss, job, started) {
         .slice(0, job.scenarioPages);
       mtgDeckAdd_(job.deck, scenario, start);
       timer.lap('RXシナリオの状況・RXシナリオ一覧');
+    }
+    // いちばん後ろに、計画進捗の変化の要因（ページの数が決まらないので最後。2026/12/21）
+    if (mtgCompactMovesOn_() && part !== 'changes') {
+      const lites = job.items.map(item => item.lite);
+      const moves = mtgNumberSlides_(mtgCombinedFrame_(lites, job.meeting, true), mtgCompactOutlookMovesSlides_(lites), job.page);
+      mtgDeckAdd_(job.deck, moves, job.page);
+      job.page += moves.length;
+      timer.lap('計画進捗の変化の要因');
     }
     mtgDeckAdd_(job.deck, mtgCompactFront_(job.items.map(item => item.lite), job.meeting, true, new Date(job.now), part), 0);
     timer.lap(part === 'changes' ? '表紙' : '表紙・状況と計画進捗・計画のページ');

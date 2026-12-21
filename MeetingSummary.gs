@@ -201,6 +201,11 @@ const MTG_OPTIONS = {
     outlookPage: true,
     // FY26 に創注まで入れるパターンは ['A', 'B', 'C', 'D', '創注']（状況・計画進捗の①に「見込（創注）」の列が増え、②・全体合計・FY26〜28 の積み上げにも創注が入る）
     outlookRanks: ['A', 'B', 'C', 'D'],
+    // 計画進捗の変化の要因（FY26売上）のページを、資料のいちばん後ろに入れる（全体サマリだけの資料にも。変化のあった案件だけの資料には入れない。outlookPage のとき。2026/12/21）。
+    // movesMaxItems：サブインダストリーごとに載せる案件の数の上限（区切って作るとき、資料ごとの中身をスクリプトのプロパティ（1つ 9KB まで）に保存するため。
+    // 超えた差の小さい案件は、サブインダストリーの行に「差の小さい N件は省略」と書く。小計には入れる）
+    movesPage: true,
+    movesMaxItems: 15,
     // 状況・計画進捗（FY26〜28売上）（②）のあとに足すパターンのページ（2026/11/25）：'withSouchu' は FY26 に創注まで入れたもの（outlookRanks に創注が
     // 入っていれば作らない）、'merged' は FY26 を確度で分けない（合算の1色）もの。[] なら足さない
     // 'laterSure' は FY27〜28 を確定（A＋B）の案件だけにしたもの（FY26 は②と同じ）、'fy27Sure' は FY27（確定（A＋B）の案件だけ）までにしたもの
@@ -4443,9 +4448,10 @@ function mtgSummarize_(ss, name, context) {
     !!table.has.grossProfit);
   // 今年度の売上の増減と、3年度分の売上の合計（統合版（報告用）の状況・計画進捗の右の列。MeetingCompact.gs）
   const salesByDeal = [];   // 案件ごとの今年度の売上（A＋B の今と前回。mtgSalesBridge_ が入れる）
+  const salesMoveList = [];   // 案件ごとの前回と今のステータス・受注月・今年度の売上（計画進捗の変化の要因。mtgSalesBridge_ が入れる）
   const salesBridge = mtgSalesBridge_(deals, byKey, changed, changes,
     {year: mtgFiscalYearKey_(context.now), now: context.now, since, history, before: before && copy.table && copy.table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 ? before : null,
-      beforeStatus: before, removedLines, collect: salesByDeal, onStart: (status, v, weighted) => { composition[mtgCompositionKey_(status, weighted)].startSales += v; }});
+      beforeStatus: before, removedLines, collect: salesByDeal, moves: salesMoveList, onStart: (status, v, weighted) => { composition[mtgCompositionKey_(status, weighted)].startSales += v; }});
   // 粗利合計の前回比（報告案件版のサマリーの上の段。2026/12/10。前回の時点に粗利の列が無かったら known: false）
   const grossBridge = table.has.grossProfit ? mtgGrossBridge_(deals, byKey, changed, changes,
     {since, history, before: before && copy.table && copy.table.has.grossProfit ? before : null, beforeStatus: before,
@@ -4582,6 +4588,8 @@ function mtgSummarize_(ss, name, context) {
     composition,
     scenarioSure,
     salesBridge,
+    // 計画進捗の変化の要因（統合版（報告用）のいちばん後ろ。今年度の売上の列・受注月の列が無ければ null。2026/12/21）
+    salesMoves: table.salesYears.indexOf(mtgFiscalYearKey_(context.now)) >= 0 && table.has[o.plan.monthColumn] ? mtgSalesMovesOf_(salesMoveList, context.now) : null,
     grossBridge,   // 粗利合計の今と前回（報告案件版のサマリーの上の段。粗利の列が無ければ null）
     stages: mtgStages_(deals, table.statusOrder),
     quarters: mtgQuarters_(counted, context.now),
@@ -5327,6 +5335,12 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     // 前回の受注月（時点コピーの行・変化の前回の値。変化が無ければ今の受注月）
     const month = ctx.beforeStatus ? prev && prev.planMonth : item && item.base ? mtgMonth_(item.base.monthText) : d.planMonth;
     const v = was ? before(d.key, d.salesHalves) : 0;
+    // ctx.moves：案件ごとの、前回と今のステータス・受注月・今年度の売上（計画進捗の変化の要因のページ。mtgSalesMovesOf_。2026/12/21）
+    if (ctx.moves) {
+      ctx.moves.push({customer: d.customer, project: d.project, was, now, prevStatus: status || '', nowStatus: d.status || '', prevMonth: month || null, nowMonth: d.planMonth || null,
+        prevMonthText: ctx.beforeStatus ? prev && (prev.orderMonthText || '') : item && item.base ? item.base.monthText || '' : d.orderMonthText || '',
+        nowMonthText: d.orderMonthText || '', prevValue: was ? v : 0, nowValue: now ? value : 0, isNew: !!(item && !item.base)});
+    }
     if (was) {
       out.start += v;
       if (ctx.onStart) ctx.onStart(status, v, ctx.beforeStatus ? prev && prev.weighted : item ? item.base && item.base.weighted : d.weighted);
@@ -5339,10 +5353,63 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const v = before(c.key, line ? line.salesHalves : null);
     out.start += v;
     if (ctx.onStart) ctx.onStart(c.base.status, v, c.base.weighted);
+    if (ctx.moves) {
+      ctx.moves.push({customer: c.customer || '', project: c.project || '', was: true, now: false, removed: true, prevStatus: c.base.status || '', nowStatus: '',
+        prevMonth: mtgMonth_(c.base.monthText), nowMonth: null, prevMonthText: c.base.monthText || '', nowMonthText: '', prevValue: v, nowValue: 0});
+    }
     if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText))) out.sureStart += v;
     if (ctx.collect) ctx.collect.push({scenarios: c.scenarios || [], now: 0, prev: sure(c.base.status) ? v : 0});
   });
   return out;
+}
+
+/**
+ * 計画進捗の変化の要因（統合版（報告用）。MeetingCompact.gs の mtgCompactOutlookMovesSlides_。2026/12/21）：状況・計画進捗（FY26売上）と同じ数え方
+ * （失注を除き、確度が compact.outlookRanks で、受注月が今年度の案件の今年度の売上。確定は compact.sureRanks）で、前回と今の値が違う案件。
+ * list は mtgSalesBridge_ の ctx.moves。{count, dAB, dAD, items: [{customer, project, what: 変わったこと, prev, now: 今年度の売上, dAB, dAD}]（差の大きい順。
+ * 仕事に保存するので maxItems 件まで）, more, moreAB, moreAD: 載せない案件の件数と差}
+ */
+function mtgSalesMovesOf_(list, now) {
+  const o = MTG_OPTIONS;
+  const ranks = (o.compact && o.compact.outlookRanks) || ['A', 'B', 'C', 'D'];
+  const sureRanks = (o.compact && o.compact.sureRanks) || ['A', 'B'];
+  const start = mtgFiscalStart_(now);
+  const inYear = month => { const i = mtgSalesMonthIndex_(month, start); return i != null && i >= 0 && i < 12; };
+  const yearOf = month => { const i = mtgSalesMonthIndex_(month, start); return i == null ? '' : 'FY' + ('0' + (Number(mtgFiscalYearKey_(now)) + Math.floor(i / 12)) % 100).slice(-2); };
+  const contrib = (counted, status, month, value) => {
+    const rank = mtgPlanRank_(status);
+    const all = counted && !mtgExcludedStatus_(status) && ranks.indexOf(rank) >= 0 && inYear(month) ? value || 0 : 0;
+    return {all, sure: sureRanks.indexOf(rank) >= 0 ? all : 0};
+  };
+  const r1 = v => Math.round((v || 0) * 10) / 10;
+  // 受注月は「26/12」の形（シートの受注月(yy/mm)と同じ。読めない値はそのまま・空は未入力）
+  const short = (month, text) => (month ? String(month.y).slice(-2) + '/' + ('0' + month.m).slice(-2) : String(text || '').trim() || '未入力');
+  const label = st => { const k = mtgPlanRank_(st); return mtgExcludedStatus_(st) ? '失注' : k || (String(st || '').trim() ? 'その他' : '未入力'); };
+  const items = [];
+  list.forEach(x => {
+    const p = contrib(x.was, x.prevStatus, x.prevMonth, x.prevValue);
+    const n = contrib(x.now, x.nowStatus, x.nowMonth, x.nowValue);
+    const dAB = n.sure - p.sure;
+    const dAD = n.all - p.all;
+    if (!r1(dAB) && !r1(dAD)) return;
+    const parts = [];
+    if (x.removed) parts.push('削除');
+    else if (!x.was && x.isNew) parts.push('新規（' + label(x.nowStatus) + '）');
+    else if (label(x.prevStatus) !== label(x.nowStatus)) parts.push(label(x.prevStatus) + ' → ' + label(x.nowStatus));
+    if (!x.removed && x.was && x.now && inYear(x.prevMonth) !== inYear(x.nowMonth)) {
+      parts.push('受注月 ' + short(x.prevMonth, x.prevMonthText) + ' → ' + short(x.nowMonth, x.nowMonthText) +
+        (inYear(x.nowMonth) ? '' : x.nowMonth ? '（' + yearOf(x.nowMonth) + 'へ）' : '（時期未定）'));
+    }
+    if (!parts.length || (r1(x.prevValue) !== r1(x.nowValue) && x.was && x.now)) parts.push('売上の変更（' + label(x.nowStatus) + '）');
+    items.push({customer: String(x.customer || '').slice(0, 30), project: String(x.project || '').slice(0, 30), what: parts.join('・'),
+      prev: r1(x.prevValue), now: r1(x.nowValue), dAB: r1(dAB), dAD: r1(dAD)});
+  });
+  const weight = it => Math.abs(it.dAB) + Math.abs(it.dAD);
+  items.sort((a, b) => weight(b) - weight(a));
+  const max = (o.compact && o.compact.movesMaxItems) || 15;
+  const rest = items.slice(max);
+  return {count: items.length, dAB: r1(items.reduce((t, it) => t + it.dAB, 0)), dAD: r1(items.reduce((t, it) => t + it.dAD, 0)), items: items.slice(0, max),
+    more: rest.length, moreAB: r1(rest.reduce((t, it) => t + it.dAB, 0)), moreAD: r1(rest.reduce((t, it) => t + it.dAD, 0))};
 }
 
 /**
@@ -5647,6 +5714,7 @@ function mtgCombinedLite_(s) {
     scenarioSure: s.scenarioSure || null,   // シナリオごとの A＋B の想定売上（RXシナリオの状況。mtgScenarioSure_）
     // 想定粗利の合計（失注除く。粗利（百万）の列が無ければ hasGross が false。全サブインダストリーの状況。2026/12/17）
     gross: mtgGrossInfo_(s),
+    salesMoves: s.salesMoves || null,   // 計画進捗の変化の要因（mtgSalesMovesOf_）
     changedNow: s.changes ? mtgCompactChangedNow_(s) : null,   // 変化のある案件のうち今ある案件（統合版（報告用）の状況のページ）
     previous: prev ? {date: prev.date, cutoff: prev.cutoff, baseline: !!prev.baseline, chosen: !!prev.chosen} : null}));
 }
