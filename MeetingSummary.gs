@@ -4291,6 +4291,7 @@ function mtgReadDeals_(sheet, rule) {
       startMonth: mtgMonth_(value('startMonth')),
       startMonthText: text('startMonth'),
       planMonth: mtgPlanMonth_(value(MTG_OPTIONS.plan.monthColumn)),   // 計画に対する積み上げの月（受注月）
+      planRaw: value(MTG_OPTIONS.plan.monthColumn),   // 受注月のセルの値（今年度の案件かを、シートの集計の式と同じ決まりで見る。mtgPlanInYear_）
       activity: text('activity'),
       issue: text('issue'),
       owner: text('owner'),
@@ -5163,6 +5164,27 @@ function mtgAlerts_(table, context, info) {
 }
 
 /** 今期の始まりの月の番号（年 × 12 + 月） */
+/**
+ * 受注月のセルの値（raw）が今年度（start。mtgFiscalStart_）か。シートの集計の式（FY26売上の確度別の集計。2026/12/21 に合わせた）と同じ決まり：
+ * - 日付・数値（日付のシリアル値）は、今年度の 4/1 〜 翌年 3/31 に入るか（planMonth の月で見る）
+ * - 文字は空白を除き、全体が次のどれかなら今年度：「26/10」「2026年10月」「26/10/15」などの今年度の月（読点・「〜」・「・」で並べてもよい）、
+ *   「2026後半期」「26年度上期」「FY26年度」などの今年度の半期・年度、「FY26」「FY2026」。ほかの文字（「未定」「27/04」「2026年10月頃」など）は今年度に入れない
+ * fiscalStartMonth が4月でなければ、月で見る（前の決まり）
+ */
+function mtgPlanInYear_(raw, planMonth, start) {
+  const inMonth = () => { const i = mtgSalesMonthIndex_(planMonth, start); return i != null && i >= 0 && i < 12; };
+  if (typeof raw !== 'string' || MTG_OPTIONS.fiscalStartMonth !== 4) return inMonth();
+  const text = raw.replace(/[ 　]/g, '');
+  if (!text) return false;
+  const y = Math.floor((start - 1) / 12);   // 今年度の始まりの年（2026）
+  const yy = String(y).slice(-2);
+  const ny = y + 1;
+  const nyy = String(ny).slice(-2);
+  const month = '((' + y + '|' + yy + ')[/年.-](0?[4-9]|1[0-2])|(' + ny + '|' + nyy + ')[/年.-]0?[1-3])(月|[/.-](0?[1-9]|[12][0-9]|3[01])日?)?';
+  const pattern = new RegExp('^(' + month + '([、,，〜～~・]' + month + ')*|(FY)?(' + y + '|' + yy + ')(年度?|年)?(前半期|後半期|上期|下期|年度)|FY(' + y + '|' + yy + '))$');
+  return pattern.test(text);
+}
+
 function mtgFiscalStart_(now) {
   const m = mtgMonth_(Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy/MM'));
   const fs = MTG_OPTIONS.fiscalStartMonth;
@@ -5291,7 +5313,8 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
   const sure = status => sureRanks.indexOf(mtgPlanRank_(status)) >= 0;
   // 確定は、受注月が今年度の案件だけ（planSales と同じ。前回は前回の受注月で）
   const start = mtgFiscalStart_(ctx.now || new Date());
-  const inYear = month => { const i = mtgSalesMonthIndex_(month, start); return i != null && i >= 0 && i < 12; };
+  // 今年度の案件か（シートの集計の式と同じ決まり。mtgPlanInYear_。raw は受注月のセルの値・前回は受注月の文字）
+  const inYear = (month, raw) => mtgPlanInYear_(raw, month, start);
   const halfKeys = ['前', '後'].map(h => year + h);
   const valueOf = halves => halfKeys.reduce((t, k) => t + ((halves || {})[k] || 0), 0);
   // 前回の時点の今年度の売上（halves は今の値・削除した行の値）
@@ -5313,7 +5336,7 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const value = valueOf(d.salesHalves);
     if (now) {
       out.end += value;
-      if (sure(d.status) && inYear(d.planMonth)) out.sureEnd += value;
+      if (sure(d.status) && inYear(d.planMonth, d.planRaw)) out.sureEnd += value;
       out.total += years.reduce((t, y) => t + ((d.sales || {})[y] || 0), 0);
     }
     // ctx.collect：案件ごとの A＋B の今年度の売上（今・前回。受注月は問わない）。RXシナリオの状況（mtgScenarioSure_）に使う
@@ -5323,7 +5346,7 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
       if (now) {
         out.start += value;
         if (ctx.onStart) ctx.onStart(d.status, value, d.weighted);
-        if (sure(d.status) && inYear(d.planMonth)) out.sureStart += value;
+        if (sure(d.status) && inYear(d.planMonth, d.planRaw)) out.sureStart += value;
       }
       if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: nowSure});
       return;
@@ -5334,17 +5357,20 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     const status = ctx.beforeStatus ? prev && prev.status : item ? item.base && item.base.status : d.status;   // 前回のステータス
     // 前回の受注月（時点コピーの行・変化の前回の値。変化が無ければ今の受注月）
     const month = ctx.beforeStatus ? prev && prev.planMonth : item && item.base ? mtgMonth_(item.base.monthText) : d.planMonth;
+    // 前回の受注月のセルの値（今年度の案件かを見る。変化の前回の値は文字）
+    const raw = ctx.beforeStatus ? prev && prev.planRaw : item && item.base ? String(item.base.monthText || '') : d.planRaw;
     const v = was ? before(d.key, d.salesHalves) : 0;
     // ctx.moves：案件ごとの、前回と今のステータス・受注月・今年度の売上（計画進捗の変化の要因のページ。mtgSalesMovesOf_。2026/12/21）
     if (ctx.moves) {
       ctx.moves.push({customer: d.customer, project: d.project, was, now, prevStatus: status || '', nowStatus: d.status || '', prevMonth: month || null, nowMonth: d.planMonth || null,
+        prevRaw: raw, nowRaw: d.planRaw,
         prevMonthText: ctx.beforeStatus ? prev && (prev.orderMonthText || '') : item && item.base ? item.base.monthText || '' : d.orderMonthText || '',
         nowMonthText: d.orderMonthText || '', prevValue: was ? v : 0, nowValue: now ? value : 0, isNew: !!(item && !item.base)});
     }
     if (was) {
       out.start += v;
       if (ctx.onStart) ctx.onStart(status, v, ctx.beforeStatus ? prev && prev.weighted : item ? item.base && item.base.weighted : d.weighted);
-      if (sure(status) && inYear(month)) out.sureStart += v;
+      if (sure(status) && inYear(month, raw)) out.sureStart += v;
     }
     if (ctx.collect) ctx.collect.push({scenarios: d.scenarios || [], now: nowSure, prev: was && sure(status) ? v : 0});
   });
@@ -5355,9 +5381,10 @@ function mtgSalesBridge_(deals, byKey, changed, changes, ctx) {
     if (ctx.onStart) ctx.onStart(c.base.status, v, c.base.weighted);
     if (ctx.moves) {
       ctx.moves.push({customer: c.customer || '', project: c.project || '', was: true, now: false, removed: true, prevStatus: c.base.status || '', nowStatus: '',
+        prevRaw: String(c.base.monthText || ''), nowRaw: '',
         prevMonth: mtgMonth_(c.base.monthText), nowMonth: null, prevMonthText: c.base.monthText || '', nowMonthText: '', prevValue: v, nowValue: 0});
     }
-    if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText))) out.sureStart += v;
+    if (sure(c.base.status) && inYear(mtgMonth_(c.base.monthText), String(c.base.monthText || ''))) out.sureStart += v;
     if (ctx.collect) ctx.collect.push({scenarios: c.scenarios || [], now: 0, prev: sure(c.base.status) ? v : 0});
   });
   return out;
@@ -5374,21 +5401,22 @@ function mtgSalesMovesOf_(list, now) {
   const ranks = (o.compact && o.compact.outlookRanks) || ['A', 'B', 'C', 'D'];
   const sureRanks = (o.compact && o.compact.sureRanks) || ['A', 'B'];
   const start = mtgFiscalStart_(now);
-  const inYear = month => { const i = mtgSalesMonthIndex_(month, start); return i != null && i >= 0 && i < 12; };
+  const inYear = (month, raw) => mtgPlanInYear_(raw, month, start);   // シートの集計の式と同じ決まり
   const yearOf = month => { const i = mtgSalesMonthIndex_(month, start); return i == null ? '' : 'FY' + ('0' + (Number(mtgFiscalYearKey_(now)) + Math.floor(i / 12)) % 100).slice(-2); };
-  const contrib = (counted, status, month, value) => {
+  const contrib = (counted, status, month, raw, value) => {
     const rank = mtgPlanRank_(status);
-    const all = counted && !mtgExcludedStatus_(status) && ranks.indexOf(rank) >= 0 && inYear(month) ? value || 0 : 0;
+    const all = counted && !mtgExcludedStatus_(status) && ranks.indexOf(rank) >= 0 && inYear(month, raw) ? value || 0 : 0;
     return {all, sure: sureRanks.indexOf(rank) >= 0 ? all : 0};
   };
   const r1 = v => Math.round((v || 0) * 10) / 10;
   // 受注月は「26/12」の形（シートの受注月(yy/mm)と同じ。読めない値はそのまま・空は未入力）
-  const short = (month, text) => (month ? String(month.y).slice(-2) + '/' + ('0' + month.m).slice(-2) : String(text || '').trim() || '未入力');
+  const short = (month, text) => (month && /^\s*(\d{2}|\d{4})[/年.-]\d{1,2}([/月.-]\d{0,2}日?)?\s*$/.test(String(text || '')) || (month && !String(text || '').trim())
+    ? String(month.y).slice(-2) + '/' + ('0' + month.m).slice(-2) : String(text || '').trim() || '未入力');
   const label = st => { const k = mtgPlanRank_(st); return mtgExcludedStatus_(st) ? '失注' : k || (String(st || '').trim() ? 'その他' : '未入力'); };
   const items = [];
   list.forEach(x => {
-    const p = contrib(x.was, x.prevStatus, x.prevMonth, x.prevValue);
-    const n = contrib(x.now, x.nowStatus, x.nowMonth, x.nowValue);
+    const p = contrib(x.was, x.prevStatus, x.prevMonth, x.prevRaw, x.prevValue);
+    const n = contrib(x.now, x.nowStatus, x.nowMonth, x.nowRaw, x.nowValue);
     const dAB = n.sure - p.sure;
     const dAD = n.all - p.all;
     if (!r1(dAB) && !r1(dAD)) return;
@@ -5396,9 +5424,9 @@ function mtgSalesMovesOf_(list, now) {
     if (x.removed) parts.push('削除');
     else if (!x.was && x.isNew) parts.push('新規（' + label(x.nowStatus) + '）');
     else if (label(x.prevStatus) !== label(x.nowStatus)) parts.push(label(x.prevStatus) + ' → ' + label(x.nowStatus));
-    if (!x.removed && x.was && x.now && inYear(x.prevMonth) !== inYear(x.nowMonth)) {
+    if (!x.removed && x.was && x.now && inYear(x.prevMonth, x.prevRaw) !== inYear(x.nowMonth, x.nowRaw)) {
       parts.push('受注月 ' + short(x.prevMonth, x.prevMonthText) + ' → ' + short(x.nowMonth, x.nowMonthText) +
-        (inYear(x.nowMonth) ? '' : x.nowMonth ? '（' + yearOf(x.nowMonth) + 'へ）' : '（時期未定）'));
+        (inYear(x.nowMonth, x.nowRaw) ? '' : x.nowMonth && yearOf(x.nowMonth) !== 'FY' + mtgFiscalYearKey_(now) ? '（' + yearOf(x.nowMonth) + 'へ）' : '（今年度の外）'));
     }
     if (!parts.length || (r1(x.prevValue) !== r1(x.nowValue) && x.was && x.now)) parts.push('売上の変更（' + label(x.nowStatus) + '）');
     items.push({customer: String(x.customer || '').slice(0, 30), project: String(x.project || '').slice(0, 30), what: parts.join('・'),
@@ -6641,7 +6669,7 @@ function mtgTotalsMonthLines_(deals, keys) {
     const v = sumOf(d);
     if (!v) return;
     const i = mtgSalesMonthIndex_(d.planMonth, start);
-    if (i != null && i >= 0 && i < 12) {
+    if (mtgPlanInYear_(d.planRaw, d.planMonth, start)) {   // シートの集計の式と同じ決まり（2026/12/21）
       byRank[rank] += v;
       return;
     }
@@ -7862,7 +7890,9 @@ function mtgSalesPlanOf_(deals, name, now, table) {
     // 受注月（plan.monthColumn）が今年度の案件だけ（計画に対する積み上げと同じ。2026/11/11 から。時期未定・今年度より前・来年度以降は
     // undated・before・after に分けて、確定・見込には入れない）
     const i = mtgSalesMonthIndex_(d.planMonth, out.start);
-    const aside = mtgExcludedStatus_(d.status) ? out.excluded : i == null ? out.undated : i < 0 ? out.before : i >= 12 ? out.after : null;
+    // 今年度の案件はシートの集計の式と同じ決まり（mtgPlanInYear_。「2026後半期」のような文字も今年度。2026/12/21）。外れた案件は月で分ける
+    const inYear = mtgPlanInYear_(d.planRaw, d.planMonth, out.start);
+    const aside = mtgExcludedStatus_(d.status) ? out.excluded : inYear ? null : i == null ? out.undated : i < 0 ? out.before : i >= 12 ? out.after : out.undated;
     if (aside) {
       aside.count++;
       aside.value += v;
@@ -7920,8 +7950,8 @@ function mtgSalesOutlookOf_(deals, name, now, table) {
       if (sureRank) out.laterSure[h.year] += v;
     });
     if (kept.indexOf(rank) < 0) return;
-    const i = mtgSalesMonthIndex_(d.planMonth, start);
-    if (i == null || i < 0 || i >= 12) return;
+    // 今年度の案件（シートの集計の式と同じ決まり。「2026後半期」のような文字も今年度。mtgPlanInYear_。2026/12/21）
+    if (!mtgPlanInYear_(d.planRaw, d.planMonth, start)) return;
     out.byYear[year][rank] += (d.sales || {})[year] || 0;
   });
   out.all = ranks.reduce((t, k) => t + out.byYear[year][k], 0) + out.later[years[1]] + out.later[years[2]];

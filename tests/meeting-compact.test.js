@@ -1281,16 +1281,16 @@ test('diagnoseBusinessMtgTotals：状況・計画進捗の FY26（A〜D）と同
   // 積み上げる月の列（plan.monthColumn）。テストでは売上開始月（M列）。資料では受注月
   const month = g.mtgPlanMonthName_();
   assert.strictEqual(month, '売上開始月');
-  sheet.getRange('M4').setValue('FY' + fy + '後半期');   // 月として読めない文字
+  sheet.getRange('M4').setValue(String(Number(fy) + 1) + '年度上期');   // 今年度でない文字（2026/12/21 からは「FY26後半期」は今年度に入れる）
   sheet.getRange('M5').setValue('');                      // 空
   const s1 = summarize(g, '新FMT');
-  assert.deepStrictEqual(plain(s1.salesOutlook.byYear[fy]), {A: 70, B: 0, C: 0, D: 0, '創注': 0}, '資料は月が今年度の行だけ');
+  assert.deepStrictEqual(plain(s1.salesOutlook.byYear[fy]), {A: 70, B: 0, C: 0, D: 0, '創注': 0}, '資料は今年度の行だけ');
   gas.promptAnswers = ['1'];
   g.diagnoseBusinessMtgTotals();
   const text = gas.alerts[gas.alerts.length - 1].message;
   assert.ok(text.indexOf('　状況・計画進捗の FY' + fy + '（' + month + 'が今年度の行だけ。A〜D）：A 70・B 0・C 0・D 0（確定（A＋B）70）') >= 0, text);
   assert.ok(text.indexOf('　　FY' + fy + 'の売上があるのに' + month + 'で外した行 2行（40。うち確定（A＋B）40）：') >= 0, text);
-  assert.ok(text.indexOf('　　　4行目 B 30（' + month + '「FY' + fy + '後半期」：月として読めない（日付か「2026/4」「26/10」「2026年10月」のように年と月を入れると読みます））') >= 0, text);
+  assert.ok(text.indexOf('　　　4行目 B 30（' + month + '「' + (Number(fy) + 1) + '年度上期」：月として読めない（日付か「2026/4」「26/10」「2026年10月」のように年と月を入れると読みます））') >= 0, text);
   assert.ok(text.indexOf('　　　5行目 B 10（' + month + '「」：' + month + 'が空）') >= 0, text);
   assert.ok(!/A社|B社|C社/.test(text.split(month + 'で外した行')[1]), '得意先名は出さない');
   // 受注月がすべて今年度なら「なし」
@@ -1522,4 +1522,24 @@ test('計画進捗の変化の要因（2026/12/21）：状況・計画進捗と�
   // 変化のあった案件だけの資料には入れない・設定で外せる
   gas.get('MTG_OPTIONS').compact.movesPage = false;
   assert.ok(!plain(g.mtgCompactSlides_([s1, s2], '2026/11/13', true)).some(sl => /計画進捗の変化の要因/.test(sl.title)));
+});
+
+test('今年度の案件か（2026/12/21）：シートの集計の式（受注月の列・LET/REGEXMATCH）と同じ決まり。日付は今年度の 4/1〜3/31、文字は今年度の月（並べてもよい）・半期・年度・FY', () => {
+  const {g} = setup();
+  const start = 2026 * 12 + 4;   // FY26（2026/4 始まり）
+  const inYear = v => g.mtgPlanInYear_(v, typeof v === 'string' ? null : g.mtgPlanMonth_(v), start);
+  const yes = ['2026/04', '26/4', '2026年10月', '26/12/15', '2027/3', '27年3月', '26/10、26/12', '26/11〜27/01', '2026後半期', '26年度上期', 'FY26年度', 'FY26',
+    'FY2026', '2026年度', '26下期', '2026 年 10 月', '2026/10/1日'];
+  const no = ['2026/03', '27/04', '2025後半期', 'FY27', '未定', '2026年10月頃', '後半期', '26/10/15以降', ''];
+  yes.forEach(v => assert.strictEqual(inYear(v), true, v));
+  no.forEach(v => assert.strictEqual(inYear(v), false, v));
+  assert.strictEqual(inYear(new Date(2026, 3, 1)), true, '日付：4/1');
+  assert.strictEqual(inYear(new Date(2027, 2, 31)), true, '日付：3/31');
+  assert.strictEqual(inYear(new Date(2027, 3, 1)), false, '日付：翌年度');
+  // 状況・計画進捗の FY26（A〜D）・確定（A＋B）も同じ決まり：受注月（テストでは売上開始月の列）が「FY26後半期」の行も今年度に入れる
+  const {g: g2, sheet} = setup();
+  const fy = fiscalYear();
+  sheet.getRange('M4').setValue(fy + '後半期');   // B社（B・売上 30）
+  const s1 = summarize(g2, '新FMT');
+  assert.strictEqual(plain(s1.salesOutlook.byYear[fy]).B, 40, '「' + fy + '後半期」は今年度（B社 30 と、B に前進した C社 10）');
 });
