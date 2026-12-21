@@ -133,6 +133,9 @@ test('ステータスの分類（進行中・受注・失注・保留。statusKi
   assert.deepStrictEqual(plain(['2026/9', '2026年10月', '２０２６－１１', '10月', ''].map(g.mtgMonth_)),
     [{y: 2026, m: 9}, {y: 2026, m: 10}, {y: 2026, m: 11}, null, null]);
   assert.deepStrictEqual(plain(g.mtgMonth_(new Date(Date.UTC(2026, 8, 30, 20)))), {y: 2026, m: 10}, '日付の値は日本時間の月');
+  // 文字で入れた「26/05」（受注月(yy/mm)の書き方。2026/12/21）も読む。全角・月の後ろの空白も。前後に文字があるもの・月が13以上は読まない
+  assert.deepStrictEqual(['26/05', '26/5', '２６／０５', ' 26/05 ', '26年5月'].map(v => plain(g.mtgMonth_(v))), Array(5).fill({y: 2026, m: 5}));
+  assert.deepStrictEqual(['26/13', '2026後半期', '受注 26/05 予定', '5/12/3'].map(v => g.mtgMonth_(v)), [null, null, null, null]);
   assert.deepStrictEqual(['2026年11月', '2026/11/01', '未定', ''].map(g.mtgMonthLabel_), ['2026/11', '2026/11', '未定', '未入力'], '空は「未入力」');
   assert.deepStrictEqual(['1,234.5', '12百万', '', 'TBD', 7].map(g.mtgNumber_), [1234.5, 12, null, null, 7]);
   assert.strictEqual(g.mtgAmount_(1234.56), '1,234.6');

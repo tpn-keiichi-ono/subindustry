@@ -5484,8 +5484,13 @@ function mtgMonth_(value) {
     const p = Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM').split('-').map(Number);
     return {y: p[0], m: p[1]};
   }
-  const m = /(\d{4})\s*[\/\-年.]\s*(\d{1,2})/.exec(String(value || '').normalize('NFKC'));
-  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? {y: Number(m[1]), m: Number(m[2])} : null;
+  const text = String(value || '').normalize('NFKC');
+  const m = /(\d{4})\s*[\/\-年.]\s*(\d{1,2})/.exec(text) ||
+    // 文字で入れた「26/05」（見出しの「受注月(yy/mm)」の書き方。年は下2桁で 2000 年代）。日付の値でなく文字のセルも読む（2026/12/21。前は読めず、
+    // 時期未定として計画に対する積み上げの棒から外れ、シートの集計と合わなかった）。「26/05」だけのとき（前後に文字が無いとき）に限る
+    /^\s*(\d{2})\s*[\/\-年.]\s*(\d{1,2})\s*月?\s*$/.exec(text);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return {y: m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]), m: Number(m[2])};
 }
 
 /** 月の番号（年 × 12 + 月。比べる用）。月が無ければ null */
