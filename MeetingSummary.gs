@@ -172,8 +172,9 @@ const MTG_OPTIONS = {
     // 変化のあった案件のページの前に「RXシナリオ一覧（シナリオNo）」を入れる（変化のあった案件のページのある資料だけ。mtgCompactScenarioSlides_。2026/11/16）
     scenarioPage: true,
     // 変化のあった案件のページの前（RXシナリオ一覧の前）に「RXシナリオの状況（FY26売上・A＋B）」を入れる（2026/12/09）。
-    // 'bar'：棒グラフの形（mtgCompactScenarioBoardSlide_）・'heat'：マス目のヒートマップ（mtgCompactScenarioHeatGridSlide_）。並べた順に入れる。[] なら入れない
-    scenarioStatus: ['bar', 'heat'],
+    // 'bar'：棒グラフの形（mtgCompactScenarioBoardSlide_）・'heat'：マス目のヒートマップ（mtgCompactScenarioHeatGridSlide_）・
+    // 'heatSimple'：ヒートマップの簡易版（マスに名前と金額だけ。1枚。mtgCompactScenarioHeatSimpleSlide_。2026/12/23）。並べた順に入れる。[] なら入れない
+    scenarioStatus: ['bar', 'heat', 'heatSimple'],
     // RXシナリオの状況に載せない選択肢（正規表現。NFKC にした名前に当てる）：各シートのプルダウンにある共通のシナリオ（「共通シナリオ：MK 07 …」）。
     // 載せないシナリオの金額は数えない（複数選んだ案件は按分したうえで、その分を除く）。'' なら全部載せる（2026/12/09）
     scenarioStatusSkip: '^共通シナリオ',

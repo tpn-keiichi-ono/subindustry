@@ -924,7 +924,7 @@ Appendix の番号は ①〜③（A〜C ではない）。前の版にあった 
   半期ごとの値は `deal.salesHalves`（「26前」「26後」）・`planSales.halves`、足すのは `mtgMergeSalesPlans_`。`compact.salesPage` のとき）→ 変化のあった案件：{サブインダストリー}（`mtgCompactChangeSlides_`。`DIFF_RULES` の順。得意先／案件名の列は `mtgDealScenarioCell_` で案件名の下にシナリオの番号。2026/11/16。
   並びは今回のステータスの期待値（名前の「(50%)」。`mtgCompactStatusRate_`。% が無ければ確度の順の目安）の高い順、同じ期待値は FY26売上の大きい順、失注・保留・削除は最後。
   変化のあった案件のページの前に RXシナリオの状況（FY26売上・A＋B）（2026/12/09。`compact.scenarioStatus` の順に 'bar' = `mtgCompactScenarioBoardSlide_`・
-  'heat' = `mtgCompactScenarioHeatGridSlide_`。行を塗る形 `mtgCompactScenarioHeatSlide_` は残してあるが入れない）：集計は `summary.scenarioSure`（`mtgScenarioSure_`。
+  'heat' = `mtgCompactScenarioHeatGridSlide_`・'heatSimple' = 簡易版 `mtgCompactScenarioHeatSimpleSlide_`（マスは名前と金額だけ。必ず1枚。マス・札の位置と大きさは 'heat' と同じにし（テストで確かめている）、名前は `mtgCompactWordLines_` で折り返す。名前の字は85%のマスに入る大きさ、残りだけ小さく。下ごしらえは 'heat' と共通の `mtgCompactHeatBase_`。2026/12/23）。行を塗る形 `mtgCompactScenarioHeatSlide_` は残してあるが入れない）：集計は `summary.scenarioSure`（`mtgScenarioSure_`。
   `mtgSalesBridge_` の `ctx.collect` に案件ごとの A＋B の今年度の売上（今・前回）を入れてもらい、選んだシナリオで按分）。どちらも1ページに収める
   （棒グラフは2列→3列・字を 7.5pt から 4pt まで。行の高さは字の 1.4 倍より詰めない（スライドで重なった）。マス目は名前の字を 7pt から 4pt まで小さくし、入らなくても空のページにしない。文字の箱は色の四角より余白の分だけ広げる）。形は名前だけで決まるので、
   区切って作るときもページの数は作り始めの選択肢で決まる（`job.scenarioPages` に含む）。この2ページは出典の行を小さくして下に寄せ（`slide.compactFoot`。`MTG_SLIDE.compactBottom`・`compactRuleY`・`compactFootY`。出典 7pt・ページ番号 8pt）、中身を下まで使う。全体サマリだけ（part 'overview'）も RXシナリオの状況は入れる（`mtgCompactScenarioSlides_(…, part)` が一覧を省く）。そのあとに

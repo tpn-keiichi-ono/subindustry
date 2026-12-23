@@ -238,9 +238,9 @@ test('RXシナリオ一覧：各シートの RXシナリオ構成のプルダウ
   const noColumn = {name: '新FMT4', scenarioColumn: false, scenarioOptions: [], scenarioUsed: {}};
   const slides = plain(g.mtgCompactScenarioListSlides_([other, none, noColumn, lite]));
   assert.strictEqual(slides.length, 1);
-  // mtgCompactScenarioSlides_ は、RXシナリオの状況（棒グラフ・ヒートマップ）のあとに一覧
+  // mtgCompactScenarioSlides_ は、RXシナリオの状況（棒グラフ・ヒートマップ・簡易版）のあとに一覧
   assert.deepStrictEqual(plain(g.mtgCompactScenarioSlides_([other, none, noColumn, lite])).map(sl => sl.title.replace(/FY\d+/, 'FY')),
-    ['RXシナリオの状況（FY売上・A＋B）', 'RXシナリオの状況（FY売上・A＋B）', 'RXシナリオ一覧（シナリオNo）']);
+    ['RXシナリオの状況（FY売上・A＋B）', 'RXシナリオの状況（FY売上・A＋B）', 'RXシナリオの状況（FY売上・A＋B）', 'RXシナリオ一覧（シナリオNo）']);
   assert.strictEqual(slides[0].title, 'RXシナリオ一覧（シナリオNo）');
   const texts = role => slides[0].elements.filter(e => e.role === role && e.text != null).map(e => e.text);
   assert.deepStrictEqual(texts('scenario-group'), ['01　新FMT', '02　新FMT2', '新FMT3'], '上2桁の順、番号の無いシートは後ろ');
@@ -270,8 +270,8 @@ test('RXシナリオ一覧：各シートの RXシナリオ構成のプルダウ
   // 統合版（報告用）の変化のあった案件のページの前（積み上げのページの次）に入る。ページ番号は通し
   const deck = plain(g.mtgCompactSlides_([s1, summarize(g, '新FMT2')], '2026/11/13', true));
   const at = deck.findIndex(sl => sl.title === 'RXシナリオ一覧（シナリオNo）');
-  assert.strictEqual(at, g.mtgCompactFrontCount_() + 2, '積み上げのページ・RXシナリオの状況（2ページ）の次');
-  assert.ok(deck.slice(at - 2, at).every(sl => /^RXシナリオの状況（FY\d+売上・A＋B）$/.test(sl.title)));
+  assert.strictEqual(at, g.mtgCompactFrontCount_() + 3, '積み上げのページ・RXシナリオの状況（3ページ）の次');
+  assert.ok(deck.slice(at - 3, at).every(sl => /^RXシナリオの状況（FY\d+売上・A＋B）$/.test(sl.title)));
   assert.ok(/^変化のあった案件：/.test(deck[at + 1].title) && !deck.slice(0, at).some(sl => /^変化のあった案件：/.test(sl.title)));
   deck.slice(1).forEach((sl, i) => assert.strictEqual(sl.elements.find(e => e.role === 'page').text, String(i + 2)));
   // 形は options（作り始めに読んだ選択肢）で決め、数は中身から
@@ -319,20 +319,20 @@ test('RXシナリオの状況・RXシナリオ一覧は、統合版（報告用�
       message: gas.alerts[gas.alerts.length - 1].message};
   };
   const full = run('createBusinessMtgReportingSummary', 'YES');
-  assert.match(full.message, /_報告用\.pdf（17ページ）/, '前の14ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ）＋ RXシナリオ一覧');
-  assert.deepStrictEqual([full.at, full.firstChange], [14, 15], '積み上げのページの次に RXシナリオの状況の2ページと一覧、変化のあった案件の前');
-  assert.deepStrictEqual(full.status, [12, 13]);
+  assert.match(full.message, /_報告用\.pdf（18ページ）/, '前の14ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ・簡易版）＋ RXシナリオ一覧');
+  assert.deepStrictEqual([full.at, full.firstChange], [15, 16], '積み上げのページの次に RXシナリオの状況の3ページと一覧、変化のあった案件の前');
+  assert.deepStrictEqual(full.status, [12, 13, 14]);
   assert.ok(/1件/.test(full.text), '数は変化のあった案件から');
   const split = run('createBusinessMtgReportingSummary', 'YES', 150000);
-  assert.deepStrictEqual([split.at, split.firstChange, split.pages], [14, 15, 17], '区切って作っても同じ');
+  assert.deepStrictEqual([split.at, split.firstChange, split.pages], [15, 16, 18], '区切って作っても同じ');
   assert.deepStrictEqual(split.ids, full.ids);
   const changes = run('createBusinessMtgReportingChanges');
-  assert.match(changes.message, /_報告用_変化のあった案件\.pdf（6ページ）/, '表紙 ＋ RXシナリオの状況2ページ ＋ RXシナリオ一覧 ＋ 変化のあった案件2ページ');
-  assert.deepStrictEqual([changes.at, changes.firstChange], [3, 4]);
+  assert.match(changes.message, /_報告用_変化のあった案件\.pdf（7ページ）/, '表紙 ＋ RXシナリオの状況3ページ ＋ RXシナリオ一覧 ＋ 変化のあった案件2ページ');
+  assert.deepStrictEqual([changes.at, changes.firstChange], [4, 5]);
   const overview = run('createBusinessMtgReportingOverview');
   assert.strictEqual(overview.at, -1, '全体サマリに RXシナリオ一覧は入れない');
-  assert.match(overview.message, /_報告用_全体サマリ\.pdf（14ページ）/, '前の12ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ。2026/12/09 から全体サマリにも入れる）');
-  assert.deepStrictEqual(overview.status, [12, 13], '前のページのあと');
+  assert.match(overview.message, /_報告用_全体サマリ\.pdf（15ページ）/, '前の12ページ ＋ RXシナリオの状況（棒グラフ・ヒートマップ・簡易版。2026/12/09 から全体サマリにも入れる）');
+  assert.deepStrictEqual(overview.status, [12, 13, 14], '前のページのあと');
 });
 
 test('統合版（報告用）のどのページも、リード文・表の見出しが途中で折り返さない（リード文は書いた行のまま、見出しは太字の余裕をとって1行ずつ入る）', () => {
@@ -1448,7 +1448,18 @@ test('RXシナリオの状況（FY26売上・A＋B。2026/12/09）：シナリ�
   bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.x >= 0 && e.x + (e.w || 0) <= S.width + 0.01 && (e.y + (e.h || 0)) <= S.compactBottom + 0.01,
     sl.title + '：' + (e.role || e.type))));
   // 今年度の売上の列が無ければ集計しない（null）。どの形も「—」で出す
-  assert.ok(g.mtgCompactScenarioSlides_([lite]).length === 3);
+  assert.ok(g.mtgCompactScenarioSlides_([lite]).length === 4, '棒グラフ・ヒートマップ・簡易版・一覧');
+  // 簡易版：マスに名前（上）と金額（下の右）だけ。No・前回比は出さない（札の合計も前回比なし）。A＋B が無ければ金額を出さない
+  const simple = plain(g.mtgCompactScenarioHeatSimpleSlide_([lite]));
+  assert.strictEqual(simple.length, 1);
+  assert.strictEqual(simple[0].title, 'RXシナリオの状況（' + fy + '売上・A＋B）');
+  assert.strictEqual(simple[0].elements.filter(e => e.role === 'heat-no').length, 0, 'No・前回比は出さない');
+  assert.strictEqual(simple[0].elements.find(e => e.role === 'heat-group-total').text, '80');
+  assert.deepStrictEqual(simple[0].elements.filter(e => e.role === 'heat-value').map(e => [e.text, e.align]), [['45', 'END'], ['35', 'END']]);
+  const sCells = simple[0].elements.filter(e => e.role === 'heat-cell');
+  assert.deepStrictEqual(sCells.map(e => e.text), ['顧客情報活用パッケージ', '店舗オペレーション効率化', '生成AI 活用']);
+  assert.ok(sCells.every(e => e.size >= 6), '名前は 6pt 以上');
+  simple[0].elements.forEach(e => assert.ok((e.y + (e.h || 0)) <= S.compactBottom + 0.01, e.role || e.type));
 });
 
 test('RXシナリオの状況：シナリオが多く名前が長くても、1枚に収める（字を小さくする）・空のページにしない。選択肢の中の改行は空白にする', () => {
@@ -1469,6 +1480,26 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、1�
   const bar = plain(g.mtgCompactScenarioBoardSlide_(big));
   assert.strictEqual([].concat.apply([], bar.map(sl => sl.elements.filter(e => e.role === 'board-no'))).length, 88);
   bar.concat(heat).forEach(sl => sl.elements.forEach(e => assert.ok(e.y + (e.h || 0) <= S.compactBottom + 0.01, sl.title + '：' + (e.role || e.type))));
+  // 簡易版：必ず1枚。金額・合計はマス（札）の中に収まる。シナリオが10件を超えるサブインダストリーは行を分ける
+  const wide = big.map((x, i) => (i ? x : Object.assign({}, x, {scenarioOptions: Array.from({length: 13}, (_, j) => '01-' + String(j + 1).padStart(2, '0') + '.顧客情報活用')})));
+  const simple = plain(g.mtgCompactScenarioHeatSimpleSlide_(wide));
+  assert.strictEqual(simple.length, 1);
+  const of = role => simple[0].elements.filter(e => e.role === role);
+  assert.strictEqual(of('heat-cell').length, 93, 'すべてのシナリオを出す');
+  const boxes = sl => sl.elements.filter(e => e.role === 'heat-fill' || e.role === 'heat-group-fill').map(e => [e.x, e.y, e.w, e.h].map(v => Math.round(v * 100) / 100));
+  assert.deepStrictEqual(boxes(simple[0]), boxes(plain(g.mtgCompactScenarioHeatGridSlide_(wide))[0]), 'マス・札の位置と大きさは細かいヒートマップと同じ');
+  const inside = (e, box) => e.y + 7.2 >= box.y && e.y + e.h <= box.y + box.h + 0.01;
+  of('heat-value').forEach(e => assert.ok(of('heat-fill').some(b => inside(e, b) && e.x + e.w - S.padX / 2 <= b.x + b.w), '金額はマスの中'));
+  of('heat-group-total').forEach(e => assert.ok(of('heat-group-fill').some(b => inside(e, b)), '合計は札の中'));
+});
+
+test('mtgCompactWordLines_：名前を言葉の切れ目で折り返す（1文字だけの行・助詞で始まる行を作らない）', () => {
+  const {g} = setup();
+  const lines = (name, width) => plain(g.mtgCompactWordLines_(name, width, 6));
+  assert.deepStrictEqual(lines('サンプルデータ配送パッケージ', 70), ['サンプルデータ', '配送パッケージ']);
+  assert.strictEqual(lines('配送計画作成代行業務', 50).length, 2, '長い漢字の並びも2文字ずつの切れ目で分ける');
+  assert.ok(lines('手作業の集計からAIを使った確かな見通しの計画', 74).every(l => !/^[をのとにで化]/.test(l)));
+  assert.strictEqual(lines('オペレーションマニュアル', 20), null, '入らない言葉があれば null');
 });
 
 test('RXシナリオの状況：プルダウンにある共通のシナリオ（「共通シナリオ：…」。compact.scenarioStatusSkip）は載せない。RXシナリオ一覧には今のまま載せる', () => {
