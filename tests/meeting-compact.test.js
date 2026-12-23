@@ -1488,8 +1488,8 @@ test('RXシナリオの状況：シナリオが多く名前が長くても、1�
   assert.strictEqual(of('heat-cell').length, 93, 'すべてのシナリオを出す');
   const boxes = sl => sl.elements.filter(e => e.role === 'heat-fill' || e.role === 'heat-group-fill').map(e => [e.x, e.y, e.w, e.h].map(v => Math.round(v * 100) / 100));
   assert.deepStrictEqual(boxes(simple[0]), boxes(plain(g.mtgCompactScenarioHeatGridSlide_(wide))[0]), 'マス・札の位置と大きさは細かいヒートマップと同じ');
-  const inside = (e, box) => e.y + 7.2 >= box.y && e.y + e.h <= box.y + box.h + 0.01;
-  of('heat-value').forEach(e => assert.ok(of('heat-fill').some(b => inside(e, b) && e.x + e.w - S.padX / 2 <= b.x + b.w), '金額はマスの中'));
+  const inside = (e, box) => e.y + 5.4 >= box.y && e.y + e.h <= box.y + box.h + 0.01;
+  of('heat-value').forEach(e => assert.ok(of('heat-fill').some(b => inside(e, b) && e.x + e.w - 5.4 <= b.x + b.w), '金額はマスの中'));
   of('heat-group-total').forEach(e => assert.ok(of('heat-group-fill').some(b => inside(e, b)), '合計は札の中'));
 });
 

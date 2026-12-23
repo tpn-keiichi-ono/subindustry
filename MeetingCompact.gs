@@ -1110,7 +1110,8 @@ function mtgCompactScenarioHeatSimpleSlide_(summaries, options) {
   const gapY = 3;
   const pad = 2;          // マスの内側の左右の余白
   const padY = 1.5;       // 上下の余白
-  const topInset = 7.2;   // 上揃えの文字の箱の上の余白（Slides の既定）
+  // 文字の箱の余白（上・左・右）。Slides の既定は 7.2pt で、ひな形のページ（13.33インチ）は 720pt の 4/3 倍に広げて描くので、ここでは 7.2 ÷ 4/3
+  const inset = 5.4;
   const per = Math.min(Math.max.apply(null, groups.map(gr => gr.items.length)), 10);
   const lineCount = groups.reduce((t, gr) => t + Math.ceil(gr.items.length / per), 0);
   const rowH = Math.min(48, (S.compactBottom + gapY - top - gapY * (groups.length - 1)) / lineCount);
@@ -1161,18 +1162,18 @@ function mtgCompactScenarioHeatSimpleSlide_(summaries, options) {
       line: i ? undefined : c.line, lineWeight: i ? undefined : 0.5, shape: 'RECTANGLE', role: 'legend'});
   });
   el.push(mtgBox_(lx + 124 + 5 * 14 + 2 - P / 2, ly - 3, 60 + P, 14, '0 〜 ' + mtgAmount_(Math.round(max)), {size: 7.5, color: c.sub, role: 'legend'}));
-  // 文字の箱は左右の余白（P / 2 ずつ）・上の余白（topInset）の分だけ外に広げる（箱は透明）
-  const text = (x, y, w, h, value, style) => mtgBox_(x - P / 2, y - topInset, w + P, h + topInset, value, Object.assign({valign: 'TOP'}, style));
+  // 文字の箱は余白の分だけ外に広げる（箱は透明）
+  const text = (x, y, w, h, value, style) => mtgBox_(x - inset, y - inset, w + inset * 2, h + inset, value, Object.assign({valign: 'TOP'}, style));
   let y = top;
   groups.forEach(gr => {
     const h = rowH * Math.ceil(gr.items.length / per) - gapY;
     const total = gr.items.reduce((t, it) => t + valueOf(it.no), 0);
     const nameH = labelSize * 1.2;
     const blockY = y + (h - nameH - 1 - totalSize * 1.2) / 2;   // 名前と合計を合わせて上下の中央に（合計が札からはみ出さないように）
-    const labelX = S.x + P / 2;
+    const labelX = S.x + inset;
     el.push({type: 'box', x: S.x, y, w: labelW, h, fill: groupFill, shape: 'RECTANGLE', role: 'heat-group-fill'});
-    el.push(text(labelX, blockY, labelW - P, nameH, gr.name, {size: labelSize, bold: true, color: c.ink, role: 'heat-group'}));
-    el.push(text(labelX, blockY + nameH + 1, labelW - P, totalSize * 1.2, mtgAmount_(Math.round(total)),
+    el.push(text(labelX, blockY, labelW - inset * 2, nameH, gr.name, {size: labelSize, bold: true, color: c.ink, role: 'heat-group'}));
+    el.push(text(labelX, blockY + nameH + 1, labelW - inset * 2, totalSize * 1.2, mtgAmount_(Math.round(total)),
       {size: totalSize, bold: true, color: c.ink, role: 'heat-group-total'}));
     gr.items.forEach((it, k) => {
       const x = S.x + labelW + 4 + (k % per) * (cellW + gapX);
@@ -1186,7 +1187,7 @@ function mtgCompactScenarioHeatSimpleSlide_(summaries, options) {
       while (!lines && size > 4) { size -= 0.5; lines = nameLines(it, size, valueSize); }
       el.push(text(x + pad, cy + padY, cellW - pad * 2, room, lines ? lines.join('\n') : it.name, {size, color: ink, lineSpacing: 90, role: 'heat-cell'}));
       if (v > 0) {
-        el.push(text(x + pad, cy + cellH - padY - valueSize * 1.15 + 1, cellW - pad * 2, valueSize * 1.15, textOf(it.no),
+        el.push(text(x + pad, cy + cellH - padY - valueSize * 1.15 + 1.7, cellW - pad * 2, valueSize * 1.15 - 0.7, textOf(it.no),
           {size: valueSize, bold: true, color: ink, align: 'END', role: 'heat-value'}));
       }
     });
